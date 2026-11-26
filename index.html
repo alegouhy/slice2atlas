@@ -1,0 +1,192 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>slice2atlas</title>
+<style>
+:root{--bg:#0b0d10;--panel:#14171c;--line:#252a32;--fg:#d6dae0;--dim:#8a929e;--acc:#4cc2ff;--sl:#ff9f5a}
+*{box-sizing:border-box}
+html,body{overscroll-behavior:none;margin:0;height:100%;background:var(--bg);color:var(--fg);font:13px/1.4 system-ui,-apple-system,sans-serif;overflow:hidden}
+#app{display:grid;grid-template-columns:250px minmax(0,1fr) 34px 280px;grid-template-rows:auto minmax(0,1fr);grid-template-areas:"h h h h" "l v s r";height:100%}
+header{grid-area:h;position:relative;display:flex;gap:10px;align-items:center;padding:6px 10px;background:var(--panel);border-bottom:1px solid var(--line);min-width:0}
+header b{letter-spacing:.3px}
+header .side{font-size:11px;text-transform:uppercase;letter-spacing:.8px;font-weight:600}
+#status{margin-left:auto;color:var(--dim);font-variant-numeric:tabular-nums;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#view{grid-area:v;position:relative;min-width:0;min-height:0;cursor:crosshair;touch-action:none;user-select:none}
+#view[data-tool=pan]{cursor:grab}#view[data-tool=zoom]{cursor:zoom-in}#view[data-tool=rot]{cursor:move}#view[data-tool=wl]{cursor:ns-resize}
+#view.dragging{cursor:grabbing}
+#view canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
+.lab{position:absolute;color:#ffd75e;font-weight:600;font-size:12px;pointer-events:none;text-shadow:0 0 3px #000}
+#lT{top:6px;left:50%;transform:translateX(-50%)}#lB{bottom:6px;left:50%;transform:translateX(-50%)}
+#lL{left:8px;top:50%;transform:translateY(-50%)}#lR{right:8px;top:50%;transform:translateY(-50%)}
+.hud{position:absolute;top:6px;max-width:46%;overflow:hidden;font-size:12px;pointer-events:none;text-shadow:0 0 3px #000;white-space:pre;font-variant-numeric:tabular-nums}
+#hud{right:8px;text-align:right;color:var(--acc)}#shud{left:8px;color:var(--sl)}
+#drop{position:absolute;inset:12px;border:2px dashed var(--acc);border-radius:8px;display:none;place-items:center;text-align:center;color:var(--acc);font-size:15px;background:#0b0d10cc;pointer-events:none}
+#view.over #drop{display:grid}
+#sliceWrap{grid-area:s;display:flex;flex-direction:column;align-items:center;padding:8px 0;background:var(--panel);border-left:1px solid var(--line);gap:4px;min-height:0}
+#slice{writing-mode:vertical-lr;direction:rtl;flex:1;width:20px;margin:0}
+#sliceN{font-size:10px;color:var(--dim);font-variant-numeric:tabular-nums}
+aside{background:var(--panel);overflow-y:auto;overflow-x:hidden;scrollbar-gutter:stable;padding:8px 10px;min-height:0;min-width:0;transition:box-shadow .15s,background .15s}
+#left{grid-area:l;border-right:1px solid var(--line);--acc:var(--sl)}
+#right{grid-area:r;border-left:1px solid var(--line)}
+h2{margin:2px 0 4px;font-size:12px;letter-spacing:.8px;text-transform:uppercase;color:var(--acc)}
+h3{margin:12px 0 6px;font-size:11px;text-transform:uppercase;letter-spacing:.8px;color:var(--dim);font-weight:600;display:flex;justify-content:space-between}
+h3 span{text-transform:none;letter-spacing:0;font-weight:400;color:var(--fg);font-variant-numeric:tabular-nums}
+.btns{display:flex;gap:4px;flex-wrap:wrap}
+.btns select{flex:1;min-width:0}
+button,select,input[type=number]{background:#1d2128;color:var(--fg);border:1px solid var(--line);border-radius:4px;padding:4px 7px;font:inherit}
+button{cursor:pointer}button:hover{border-color:#3a4250}
+button.on{background:var(--acc);color:#001018;border-color:var(--acc)}
+input[type=range]{accent-color:var(--acc);min-width:0}
+.sl{display:grid;grid-template-columns:52px minmax(0,1fr) 44px;align-items:center;gap:6px;margin:2px 0}
+.sl span:last-child{text-align:right;font-variant-numeric:tabular-nums;color:var(--dim)}
+.row{display:flex;gap:6px;align-items:center;margin:4px 0}.row input{width:70px}.row label{display:flex;gap:4px;align-items:center;color:var(--dim)}
+.win{display:flex;gap:4px;align-items:center}.win input{width:76px}
+label.ck{display:flex;gap:6px;align-items:center;margin-top:4px;color:var(--dim)}
+#timebar{display:flex;gap:6px;align-items:center}#time{flex:1;min-width:0}
+#orientWrap{position:relative;height:190px;background:#0e1014;border:1px solid var(--line);border-radius:4px}
+#orientWrap canvas{position:absolute;inset:0;width:100%;height:100%;display:block}#orient{cursor:grab}
+.mono{font:11px/1.5 ui-monospace,Menlo,monospace;color:var(--dim);white-space:pre;min-height:34px}
+.meta{color:var(--dim);font-size:11px;margin-top:4px;word-break:break-all}
+.help{font-size:11px;color:var(--dim);line-height:1.6}
+#modeSw{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);display:flex;border:1px solid var(--line);border-radius:6px;overflow:hidden}
+#modeSw button{border:0;border-radius:0;padding:5px 14px;background:#1d2128;color:var(--dim)}
+#modeSw button[data-mode=slice].on{background:var(--sl);color:#1a0d00}
+#modeSw button[data-mode=atlas].on{background:#4cc2ff;color:#001018}
+body[data-mode=slice] #left,body[data-mode=atlas] #right{background:#171c23;box-shadow:inset 0 0 0 2px var(--acc)}
+.lock[inert]{opacity:.35;filter:grayscale(1)}
+body[data-mode=slice] #view{cursor:move}body[data-mode=slice] #view[data-stool=pins]{cursor:crosshair}body[data-mode=slice] #view.onpin{cursor:pointer}body[data-mode=slice] #view[data-stool=premove].onpin{cursor:not-allowed}body[data-mode=slice] #view.onpin.dragging{cursor:grabbing}
+#conflict{margin-top:6px;padding:8px;border:1px solid #ff6b6b;border-radius:4px;background:#2a1517;color:#ffc9c9;font-size:11px}#conflict .btns{margin-top:6px}
+#kpModel{min-width:0;width:100%}.row label:has(#kpModel){flex:1;min-width:0}
+kbd{background:#1d2128;border:1px solid var(--line);border-radius:3px;padding:0 4px;font-size:10px}
+@media (max-width:900px){
+  html,body{overflow:auto}
+  #app{height:auto;grid-template-columns:minmax(0,1fr) 34px;grid-template-rows:auto 60vh auto auto;grid-template-areas:"h h" "v s" "l l" "r r"}
+  #left,#right{border:0;border-top:1px solid var(--line);overflow:visible}
+}
+</style>
+</head>
+<body>
+<div id="app">
+  <header>
+    <b>slice2atlas</b>
+    <div id="modeSw" title="Toggle which side is movable (Tab)"><button data-mode="slice">◀ Move slice</button><button data-mode="atlas">Move atlas ▶</button></div>
+    <span id="status"></span>
+  </header>
+
+  <aside id="left">
+    <h2>Slice</h2>
+    <div class="btns">
+      <select id="slices" title="Images in histo/"></select>
+      <button id="openImg" title="Open an image">Open…</button>
+    </div>
+    <input type="file" id="imgFile" accept="image/*" hidden>
+    <div class="meta" id="sMeta">no slice loaded</div>
+
+    <h3>Overlay</h3>
+    <label class="ck"><input type="checkbox" id="sShow" checked> show slice <kbd>h</kbd></label>
+    <div class="sl"><span>Opacity</span><input type="range" id="sOp" min="0" max="100" value="60"><span id="sOpV"></span></div>
+    <label class="ck"><input type="checkbox" id="sKey" checked> hide background</label>
+    <div class="sl"><span>Tolerance</span><input type="range" id="sTol" min="0" max="60" value="15"><span id="sTolV"></span></div>
+    <label class="ck"><input type="checkbox" id="kpShow" checked> show keypoints</label>
+    <label class="ck"><input type="checkbox" id="kpGrid"> show deformation grid</label>
+
+    <div class="lock" id="lockL">
+    <h3>Placement</h3>
+    <div class="btns"><button data-stool="smove" title="p">Translate</button><button data-stool="srot" title="o">Rotate</button><button data-stool="sscale" title="z">Scale</button><button id="sFit">Fit</button></div>
+    <div class="row"><label>Pixel <input type="number" id="sPx" step="any" min="0"> µm</label></div>
+    <div class="row"><label>Angle <input type="number" id="sRot" step="any"> °</label></div>
+    <div class="btns"><button id="sFlipH">Flip ↔</button><button id="sFlipV">Flip ↕</button><button id="sR90">Rotate 90°</button></div>
+    <h3>Keypoints <span id="kpN"></span></h3>
+    <div class="row"><label>Model <select id="kpModel"><option value="mls">MLS — local, rigid</option><option value="tps">Thin-plate spline — smooth, global</option></select></label></div>
+    <div class="sl" id="kpAlphaRow" title="MLS weight exponent α (weights 1/dist^2α): higher = each keypoint acts more locally"><span>Locality</span><input type="range" id="kpAlpha" min="0.5" max="3" step="0.25" value="1"><span id="kpAlphaV"></span></div>
+    <div class="btns"><button data-stool="pins" title="Click on the slice to add a keypoint (k)">Add</button><button data-stool="premove" title="Click a keypoint to remove it (x)">Remove</button><button id="kpReset" title="Move every keypoint back to where it was placed">Undo deform</button><button id="kpClear">Clear</button></div>
+    </div>
+
+    <h3>Annotation</h3>
+    <div class="btns"><button id="annoExport" title="Download the annotation as JSON">Export</button><button id="annoImport" title="Load an annotation JSON">Import…</button></div>
+    <input type="file" id="annoFile" accept=".json,application/json" hidden>
+    <div class="meta" id="saveMsg"></div>
+    <div id="conflict" hidden><div id="conflictMsg"></div><div class="btns"><button id="cfTheirs">Load saved version</button><button id="cfMine">Overwrite with mine</button></div></div>
+    <h3>Cursor</h3>
+    <div class="mono" id="sInfo"></div>
+
+    <h3>Controls</h3>
+    <div class="help">
+      <kbd>Tab</kbd> switch slice ↔ atlas<br>
+      <b>Slice mode</b>: 2-finger scroll or drag translates · <kbd>⇧</kbd>+scroll / <kbd>⇧</kbd>-drag rotate · <kbd>⌘</kbd>-drag scale<br>
+      <kbd>p</kbd><kbd>o</kbd><kbd>z</kbd> translate / rotate / scale tool · arrows nudge · <kbd>,</kbd><kbd>.</kbd> rotate<br>
+      <b>Add</b> keypoints (<kbd>k</kbd>): click on the slice · drag a keypoint to deform<br><b>Remove</b> (<kbd>x</kbd>): click a keypoint · or <kbd>⌥</kbd>-click / <kbd>⌫</kbd> on hover<br>
+      <kbd>[</kbd><kbd>]</kbd> opacity · <kbd>h</kbd> show/hide<br>
+      drop an image anywhere to load it
+    </div>
+  </aside>
+
+  <div id="view">
+    <canvas id="gl"></canvas><canvas id="ov"></canvas>
+    <div class="lab" id="lT"></div><div class="lab" id="lB"></div><div class="lab" id="lL"></div><div class="lab" id="lR"></div>
+    <div class="hud" id="shud"></div><div class="hud" id="hud"></div>
+    <div id="drop">Drop an image (slice), an annotation .json<br>or a .nii / .nii.gz (atlas)</div>
+  </div>
+
+  <div id="sliceWrap" class="lock" title="Atlas slice (two-finger scroll, ↑/↓)">
+    <input type="range" id="slice" min="0" max="1" step="1">
+    <span id="sliceN"></span>
+  </div>
+
+  <aside id="right">
+    <h2>Atlas</h2>
+    <div class="btns">
+      <select id="dataset" title="Prepared datasets"></select>
+      <button id="openBtn" title="Open a .nii / .nii.gz file">Open…</button>
+    </div>
+    <input type="file" id="file" accept=".nii,.gz" hidden>
+
+    <div class="lock" id="lockR">
+    <h3 id="timeH">Time <span id="tlabel"></span></h3>
+    <div id="timebar">
+      <button id="play" title="Play (space)">▶</button>
+      <input type="range" id="time" min="0" max="0" step="1" title="Time (←/→, horizontal swipe)">
+    </div>
+
+    <h3>View</h3>
+    <div class="btns">
+      <button data-view="axial">Axial</button><button data-view="coronal">Coronal</button><button data-view="sagittal">Sagittal</button>
+    </div>
+    <h3>Drag tool</h3>
+    <div class="btns">
+      <button data-tool="pan" title="p">Translate</button><button data-tool="wl" title="c">Contrast</button><button data-tool="rot" title="o">Rotate</button><button data-tool="zoom" title="z">Zoom</button>
+    </div>
+    <div class="btns" style="margin-top:4px">
+      <button id="zout" title="−">−</button><button id="zfit" title="f">Fit</button><button id="zin" title="+">+</button><button id="reset" title="Undo translation, zoom, rotation and contrast (r)">Reset</button>
+    </div>
+    <h3>Rotation</h3>
+    <div class="sl"><span>Tilt</span><input type="range" id="tilt" min="-90" max="90" step="0.5"><span id="tiltV"></span></div>
+    <div class="sl"><span>Yaw</span><input type="range" id="yaw" min="-90" max="90" step="0.5"><span id="yawV"></span></div>
+    <div class="sl"><span>Spin</span><input type="range" id="spin" min="-180" max="180" step="0.5"><span id="spinV"></span></div>
+    <div class="btns"><button id="rot0">Zero rotation</button></div>
+    </div>
+    <h3>Orientation</h3>
+    <div id="orientWrap"><canvas id="orientGL"></canvas><canvas id="orient"></canvas></div>
+    <h3>Intensity</h3>
+    <div class="win"><input type="number" id="wlo" step="any"><span>–</span><input type="number" id="whi" step="any"><button id="auto">Auto</button></div>
+    <label class="ck"><input type="checkbox" id="smooth" checked> trilinear interpolation</label>
+    <h3>Cursor</h3>
+    <div class="mono" id="info"></div>
+    <h3>Controls</h3>
+    <div class="help">
+      <kbd>Tab</kbd> switch slice ↔ atlas<br>
+      2-finger scroll ↕ slice · ↔ time<br>
+      pinch zoom · <kbd>⌥</kbd>+scroll translate<br>
+      click-drag = drag tool (<kbd>p</kbd> translate <kbd>c</kbd> contrast <kbd>o</kbd> rotate <kbd>z</kbd> zoom)<br>
+      drag + <kbd>⌃</kbd> contrast · <kbd>⌘</kbd> zoom · <kbd>⇧</kbd> rotate · <kbd>⌥</kbd> spin<br>
+      2-finger click-drag contrast · double-click recenter<br>
+      <kbd>↑</kbd><kbd>↓</kbd> slice · <kbd>←</kbd><kbd>→</kbd> time · <kbd>+</kbd><kbd>−</kbd><kbd>f</kbd> zoom<br>
+      <kbd>1</kbd><kbd>2</kbd><kbd>3</kbd> views · <kbd>r</kbd> reset · <kbd>space</kbd> play · <kbd>i</kbd> interp.
+    </div>
+  </aside>
+</div>
+<script type="module" src="js/main.js"></script>
+</body>
+</html>
