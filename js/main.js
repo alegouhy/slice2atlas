@@ -525,7 +525,7 @@ function overlay(cw, ch) {
     if ($('kpGrid').checked) {
       const m = GN + 1, S = (i, j) => planeToScreen(place([sl.grid[(j * m + i) * 2] * sl.w, sl.grid[(j * m + i) * 2 + 1] * sl.h]));
       octx.strokeStyle = '#ff9f5a66'; octx.lineWidth = 1; octx.beginPath();
-      for (let a = 0; a <= GN; a += GN / 8) for (const ij of [0, 1]) for (let b = 0; b <= GN; b++) {
+      for (let a = 0; a <= GN; a += GN / 16) for (const ij of [0, 1]) for (let b = 0; b <= GN; b++) {
         const p = ij ? S(a, b) : S(b, a);
         b ? octx.lineTo(...p) : octx.moveTo(...p);
       }
