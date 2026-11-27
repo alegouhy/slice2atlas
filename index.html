@@ -84,9 +84,12 @@ aside h3{margin-top:10px;padding-top:9px;border-top:1px solid var(--line)}
 .sheet h2{color:var(--fg);margin:0 0 4px}.sheet .close{position:absolute;top:8px;right:8px;padding:0 9px;font-size:18px}
 #help .cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(270px,1fr));gap:4px 26px}
 #help table{border-collapse:collapse;width:100%;font-size:12px}#help td{padding:3px 0;vertical-align:top;border-bottom:1px solid #1f242b}
-#ack .sheet{width:min(720px,94vw);font-size:12px;line-height:1.55}#ack p{margin:6px 0}#ack a{color:var(--acc)}#ack h3{margin-top:14px}
-#ack ol{margin:4px 0;padding-left:20px}#ack li{margin:3px 0}#ack .who{color:var(--dim)}
-#ack .logos{display:flex;flex-wrap:wrap;align-items:center;gap:22px;margin:12px 0 4px;padding:12px 16px;background:#f4f5f7;border-radius:6px}#ack .logos img{display:block;height:44px}#ack .logos .erc{height:56px}
+#ack .sheet{width:min(720px,94vw);font-size:12px;line-height:1.55}#ack a{color:var(--acc)}#ack p{margin:4px 0}
+#ack section{display:grid;grid-template-columns:150px minmax(0,1fr);gap:18px;align-items:center;padding:14px 0;border-top:1px solid var(--line)}#ack section.refs{display:block}
+#ack h3{margin:0 0 4px}#ack .lg{display:flex;flex-direction:column;align-items:center;gap:10px}#ack .lg img{display:block;height:34px;max-width:140px}
+#ack .lg .inv{filter:invert(1)}#ack .lg .naat{height:30px}#ack .lg .fiind{height:110px;max-width:none}#ack .chip{background:#fff;border-radius:4px;padding:5px 7px}#ack .chip img{height:40px}
+#ack ol{margin:4px 0;padding-left:20px}#ack li{margin:3px 0}#ack .fine{color:var(--dim);font-size:10.5px;line-height:1.45;margin-top:6px}
+@media (max-width:600px){#ack section{grid-template-columns:1fr}#ack .lg{flex-direction:row;justify-content:center}}
 #help td:first-child{white-space:nowrap;padding-right:10px;color:var(--dim)}#help code{color:var(--fg)}
 kbd{background:#1d2128;border:1px solid var(--line);border-radius:3px;padding:0 4px;font-size:10px}
 @media (max-width:900px){
@@ -233,20 +236,24 @@ kbd{background:#1d2128;border:1px solid var(--line);border-radius:3px;padding:0 
 <div id="help" class="sheet-bg" hidden><div class="sheet"><button id="helpClose" class="close" title="Close (Esc)">×</button><h2>Shortcuts</h2><div class="cols"><section><h3>General</h3><table><tr><td><kbd>Tab</kbd></td><td>switch Move slice ↔ Move atlas</td></tr><tr><td><kbd>⌘</kbd><kbd>Z</kbd> / <kbd>⇧</kbd><kbd>⌘</kbd><kbd>Z</kbd></td><td>undo / redo</td></tr><tr><td><kbd>?</kbd></td><td>show / hide this sheet</td></tr><tr><td>pinch, <kbd>⌘</kbd>+scroll</td><td>zoom at cursor</td></tr><tr><td><kbd>⌥</kbd>+scroll</td><td>translate the view</td></tr><tr><td><kbd>+</kbd><kbd>−</kbd><kbd>f</kbd></td><td>zoom in / out / fit</td></tr><tr><td><kbd>⌃</kbd>-drag, 2-finger click-drag</td><td>contrast</td></tr><tr><td><kbd>h</kbd></td><td>show / hide slice</td></tr><tr><td><kbd>[</kbd><kbd>]</kbd></td><td>slice opacity</td></tr><tr><td><kbd>i</kbd></td><td>trilinear ↔ nearest</td></tr></table></section><section><h3>Move atlas</h3><table><tr><td>2-finger scroll ↕ / ↔</td><td>depth / time</td></tr><tr><td><kbd>↑</kbd><kbd>↓</kbd> (<kbd>⇧</kbd> ×10)</td><td>depth</td></tr><tr><td><kbd>←</kbd><kbd>→</kbd></td><td>time</td></tr><tr><td><kbd>space</kbd></td><td>play</td></tr><tr><td><kbd>1</kbd><kbd>2</kbd><kbd>3</kbd></td><td>axial / coronal / sagittal</td></tr><tr><td><kbd>p</kbd><kbd>c</kbd><kbd>o</kbd><kbd>z</kbd></td><td>drag tool: translate / contrast / rotate / zoom</td></tr><tr><td><kbd>⇧</kbd>-drag / <kbd>⌥</kbd>-drag</td><td>tilt + yaw / spin</td></tr><tr><td><kbd>⌘</kbd>-drag</td><td>zoom</td></tr><tr><td>double-click</td><td>recenter</td></tr><tr><td><kbd>r</kbd></td><td>reset translation, zoom, rotation, contrast</td></tr></table></section><section><h3>Move slice</h3><table><tr><td>2-finger scroll</td><td>translate slice</td></tr><tr><td><kbd>⇧</kbd>+scroll, <kbd>⇧</kbd>-drag</td><td>rotate slice (follows cursor)</td></tr><tr><td><kbd>⌘</kbd>-drag</td><td>scale slice</td></tr><tr><td><kbd>p</kbd><kbd>o</kbd><kbd>z</kbd></td><td>drag tool: translate / rotate / scale</td></tr><tr><td><kbd>←</kbd><kbd>↑</kbd><kbd>↓</kbd><kbd>→</kbd> (<kbd>⇧</kbd> ×10)</td><td>nudge by one screen pixel</td></tr><tr><td><kbd>,</kbd><kbd>.</kbd></td><td>rotate by 0.5°</td></tr><tr><td><kbd>k</kbd></td><td>add keypoints: click on the slice</td></tr><tr><td>drag a keypoint</td><td>deform the slice</td></tr><tr><td><kbd>x</kbd></td><td>remove keypoints: click a keypoint</td></tr><tr><td><kbd>⌥</kbd>-click, hover + <kbd>⌫</kbd></td><td>remove a keypoint</td></tr></table></section></div><p class="help">Drop an image (slice), an annotation <code>.json</code> or a <code>.nii</code> / <code>.nii.gz</code> (atlas) anywhere on the window.</p></div></div>
 <div id="ack" class="sheet-bg" hidden><div class="sheet"><button id="ackClose" class="close" title="Close (Esc)">×</button>
 <h2>Acknowledgments</h2>
-<p>slice2atlas is developed by the <a href="https://research.pasteur.fr/en/team/applied-and-theoretical-neuroanatomy/" target="_blank" rel="noopener">NAAT group</a> (Laboratory of NeuroAnatomy, Applied and Theoretical, Institut Pasteur, Paris) as part of the <a href="https://unfold-lab.github.io" target="_blank" rel="noopener">UNFOLD project</a>, which studies how and why the mammalian cortex folds.</p>
-<div class="logos"><img src="img/naat.svg" alt="NAAT"><img src="img/pasteur.svg" alt="Institut Pasteur"><img src="img/unfold.svg" alt="UNFOLD"><img src="img/erc.png" alt="Funded by the European Union – ERC" class="erc"></div>
-<p class="who">UNFOLD is funded by the European Research Council (<a href="https://cordis.europa.eu/project/id/101118729" target="_blank" rel="noopener">ERC Synergy Grant 101118729</a>). Views and opinions expressed are those of the authors only and do not necessarily reflect those of the European Union or the European Research Council. Neither the European Union nor the granting authority can be held responsible for them.</p>
-<h3>Methods</h3>
-<p>The automatic alignment (rigid, affine and non-linear block matching, diffeomorphic through a stationary velocity field) is inspired by:</p>
+<section><div class="lg"><img src="img/naat.svg" alt="NAAT" class="inv naat"><img src="img/pasteur.svg" alt="Institut Pasteur" class="inv"></div>
+<div><h3>Development</h3><p>slice2atlas is developed by the <a href="https://research.pasteur.fr/en/team/applied-and-theoretical-neuroanatomy/" target="_blank" rel="noopener">NAAT group</a> (Laboratory of NeuroAnatomy, Applied and Theoretical), Institut Pasteur, Paris.</p></div></section>
+<section><div class="lg"><img src="img/unfold.svg" alt="UNFOLD"><span class="chip"><img src="img/erc.png" alt="Funded by the European Union – ERC"></span></div>
+<div><h3>Project and funding</h3><p>Part of the <a href="https://unfold-lab.github.io" target="_blank" rel="noopener">UNFOLD project</a>, which studies how and why the mammalian cortex folds, funded by the European Research Council (<a href="https://cordis.europa.eu/project/id/101118729" target="_blank" rel="noopener">ERC Synergy Grant 101118729</a>).</p>
+<p class="fine">Views and opinions expressed are those of the authors only and do not necessarily reflect those of the European Union or the European Research Council. Neither the European Union nor the granting authority can be held responsible for them.</p></div></section>
+<section><div class="lg"><img src="img/fiind.svg" alt="FIIND" class="fiind"></div>
+<div><h3>Atlas data</h3><p>The ferret atlas was made using data from the <a href="https://neuroanatomy.github.io/fiind/" target="_blank" rel="noopener">FIIND project</a> (Ferret Interactive Integrated Neurodevelopment Atlas).</p></div></section>
+<section class="refs"><div><h3>Methods</h3>
+<p>Automatic alignment (rigid, affine and non-linear block matching, diffeomorphic through a stationary velocity field), inspired by:</p>
 <ol>
 <li>O. Commowick, N. Wiest-Daesslé, S. Prima. Automated diffeomorphic registration of anatomical structures with rigid parts: application to dynamic cervical MRI. <i>MICCAI 2012</i>, LNCS 7511, 163–170. <a href="https://doi.org/10.1007/978-3-642-33418-4_21" target="_blank" rel="noopener">doi:10.1007/978-3-642-33418-4_21</a></li>
 <li>V. Arsigny, O. Commowick, X. Pennec, N. Ayache. A Log-Euclidean framework for statistics on diffeomorphisms. <i>MICCAI 2006</i>, LNCS 4190, 924–931. <a href="https://doi.org/10.1007/11866565_113" target="_blank" rel="noopener">doi:10.1007/11866565_113</a></li>
 </ol>
-<p>Keypoint refinement uses:</p>
+<p>Keypoint refinement:</p>
 <ol>
 <li>S. Schaefer, T. McPhail, J. Warren. Image deformation using moving least squares. <i>ACM Trans. Graph.</i> 25(3), 2006 (SIGGRAPH). <a href="https://doi.org/10.1145/1141911.1141920" target="_blank" rel="noopener">doi:10.1145/1141911.1141920</a></li>
 <li>F. L. Bookstein. Principal warps: thin-plate splines and the decomposition of deformations. <i>IEEE TPAMI</i> 11(6), 567–585, 1989. <a href="https://doi.org/10.1109/34.24792" target="_blank" rel="noopener">doi:10.1109/34.24792</a></li>
-</ol>
+</ol></div></section>
 </div></div>
 <script type="module" src="js/main.js"></script>
 </body>
