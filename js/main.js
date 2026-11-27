@@ -82,11 +82,19 @@ function reset() {
   orient(); fit(true); sync(); draw();
 }
 
+// shared window for all time points: [lowest value, 99th percentile of brain (non-background) voxels over all frames]
 function autoWin() {
   const f = V.meta.frames.filter(Boolean);
   if (!f.length) return;
-  const hs = f.map(x => x[1]).sort((a, b) => a - b);
-  st.win = [Math.min(...f.map(x => x[0])), hs[hs.length >> 1]];
+  const lo = Math.min(...f.map(x => x[0])), hi = Math.max(...f.map(x => x[1])), S = ds.samples(), B = 4096, h = new Float64Array(B);
+  let n = 0;
+  for (const s of S) {
+    const k = (s.hi - s.lo) / 255, a = B / (hi - lo || 1), d = s.data;
+    for (let i = 0; i < d.length; i += 3) if (d[i]) { h[Math.min(B - 1, ((s.lo + d[i] * k - lo) * a) | 0)]++; n++; }
+  }
+  let top = hi;
+  if (n) for (let b = 0, c = 0; b < B; b++) if ((c += h[b]) >= 0.99 * n) { top = lo + (b + 1) / B * (hi - lo); break; }
+  st.win = [lo, top];
   st.winAuto = true;
 }
 
@@ -393,9 +401,21 @@ function sync() {
   $('tlabel').textContent = `${m.times[st.t]} ${m.tunit || ''} (${st.t + 1}/${m.nt})`;
   for (const k of ['tilt', 'yaw', 'spin']) { $(k).value = st[k]; $(k + 'V').textContent = `${st[k].toFixed(1)}°`; }
   document.querySelectorAll('[data-view]').forEach(b => b.classList.toggle('on', b.dataset.view === st.view));
-  const fmt = x => +x.toPrecision(4);
-  if (document.activeElement !== $('wlo')) $('wlo').value = fmt(st.win[0]);
-  if (document.activeElement !== $('whi')) $('whi').value = fmt(st.win[1]);
+  syncWin();
+}
+
+// contrast window slider: domain = intensity range of the loaded frames
+function syncWin() {
+  const f = V.meta.frames.filter(Boolean);
+  if (!f.length) return;
+  const lo = Math.min(...f.map(x => x[0])), hi = Math.max(...f.map(x => x[1])), step = (hi - lo) / 1000 || 1e-3;
+  for (const [id, v] of [['wlo', st.win[0]], ['whi', st.win[1]]]) Object.assign($(id), { min: lo, max: hi, step, value: v });
+  const pct = v => clamp((v - lo) / (hi - lo || 1), 0, 1) * 100;
+  Object.assign($('wfill').style, { left: `calc(7px + (100% - 14px) * ${pct(st.win[0]) / 100})`, width: `calc((100% - 14px) * ${(pct(st.win[1]) - pct(st.win[0])) / 100})` });
+  const fmt = x => +x.toPrecision(3);
+  $('wlo').style.zIndex = pct(st.win[0]) > 50 ? 2 : '';
+  if (document.activeElement !== $('wloV')) $('wloV').value = fmt(st.win[0]);
+  if (document.activeElement !== $('whiV')) $('whiV').value = fmt(st.win[1]);
 }
 
 function widget() {
@@ -454,7 +474,7 @@ async function load(src) {
     $('status').textContent = 'loading…';
     const onFrame = t => {
       if (!ds) return;
-      if (typeof src !== 'string' && t >= 0 && st.winAuto) { autoWin(); sync(); }
+      if (st.winAuto && V && (t === -1 || (typeof src !== 'string' && [1, ds.meta.nt].includes(ds.loaded())))) { autoWin(); sync(); }
       if (t === -1 || t === st.t || !frame) draw(); else if (V) hud();
     };
     if (typeof src !== 'string') $('dataset').value = '';
@@ -496,7 +516,24 @@ $('slice').oninput = e => { if (!V) return; setDepth(sr.lo + +e.target.value * s
 $('time').oninput = e => setTime(+e.target.value);
 $('play').onclick = () => V && play();
 $('auto').onclick = () => { if (!V) return; autoWin(); sync(); draw(); };
-$('wlo').onchange = $('whi').onchange = () => { st.win = [+$('wlo').value, +$('whi').value]; st.winAuto = false; draw(); };
+for (const [id, k] of [['wloV', 0], ['whiV', 1]]) {
+  $(id).onchange = e => {
+    const v = parseFloat(e.target.value.replace(',', '.'));
+    if (V && isFinite(v)) {
+      const w = st.win.slice(); w[k] = v;
+      if (w[1] <= w[0]) w[1 - k] = k ? v - 1e-6 : v + 1e-6;
+      st.win = w; st.winAuto = false; draw();
+    }
+    e.target.blur(); syncWin();
+  };
+  $(id).onkeydown = e => { if (e.key === 'Enter') e.target.blur(); if (e.key === 'Escape') { e.target.value = ''; e.target.blur(); syncWin(); } };
+}
+for (const id of ['wlo', 'whi']) $(id).oninput = () => {
+  if (!V) return;
+  let a = +$('wlo').value, b = +$('whi').value, eps = +$('wlo').step;
+  if (b - a < eps) id === 'wlo' ? (a = b - eps) : (b = a + eps);
+  st.win = [a, b]; st.winAuto = false; syncWin(); draw();
+};
 $('smooth').onchange = e => { gl.setLinear(e.target.checked); draw(); };
 $('openBtn').onclick = () => $('file').click();
 $('openImg').onclick = () => $('imgFile').click();
@@ -633,7 +670,7 @@ view.addEventListener('pointerup', endDrag);
 view.addEventListener('pointercancel', endDrag);
 view.addEventListener('pointerleave', () => { if (!drag) mouse = null; });
 view.addEventListener('dblclick', e => {
-  if (!V) return;
+  if (!V || mode === 'slice') return;
   const [x, y, cw, ch] = local(e);
   pan(cw / 2 - x, ch / 2 - y);
 });
@@ -696,7 +733,7 @@ oc.addEventListener('pointermove', e => {
 oc.addEventListener('pointerup', () => { oc.d = null; });
 
 addEventListener('keydown', e => {
-  if (!V || e.metaKey || e.ctrlKey || e.target.matches?.('input[type=number], select')) return;
+  if (!V || e.metaKey || e.ctrlKey || e.target.matches?.('input[type=number], input[type=text], select')) return;
   const k = e.key, big = e.shiftKey ? 10 : 1;
   if (k === 'Tab') setMode(mode === 'atlas' ? 'slice' : 'atlas');
   else if (k === '+' || k === '=') $('zin').click();

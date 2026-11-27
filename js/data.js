@@ -39,6 +39,7 @@ export async function openPrepared(base, onFrame, cap = 16) {
       pump();
     },
     loaded: () => meta.nt,
+    samples: () => (prev ? meta.frames.map(([lo, hi], t) => ({ data: prev.subarray(t * pn, (t + 1) * pn), lo, hi })) : []),
     close() {},
   };
 }
@@ -56,6 +57,7 @@ export function openNifti(file, onFrame) {
       },
       request() {},
       loaded: () => n,
+      samples: () => frames.map((data, t) => data && { data, lo: meta.frames[t][0], hi: meta.frames[t][1] }).filter(Boolean),
       close: () => w.terminate(),
     };
     w.onmessage = ({ data: m }) => {

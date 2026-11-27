@@ -22,7 +22,7 @@ The middle view shows the atlas resliced along the current plane, with the slice
 
 ## Atlas
 
-Views are defined in world (RAS, mm) space from the NIfTI affine; the plane can be tilted to any oblique orientation. Contrast is one window in physical intensity units, shared by all time points. The orientation view shows the brain surface of the current day and where the plane cuts it.
+Views are defined in world (RAS, mm) space from the NIfTI affine; the plane can be tilted to any oblique orientation. Contrast is one window in physical intensity units, shared by all time points. *Auto* sets it from the lowest value to the 99th percentile of brain voxels over all time points. The orientation view shows the brain surface of the current day and where the plane cuts it.
 
 | | |
 |---|---|
@@ -32,7 +32,7 @@ Views are defined in world (RAS, mm) space from the NIfTI affine; the plane can 
 | click-drag | drag tool: Translate (`p`), Contrast (`c`), Rotate (`o`), Zoom (`z`) |
 | drag + ⌃ / ⌘ / ⇧ / ⌥ | contrast / zoom / rotate (tilt + yaw) / in-plane spin |
 | two-finger click-drag | contrast |
-| double-click | recenter |
+| double-click | recenter (atlas mode) |
 | ↑ ↓ (⇧ ×10), ← →, space | slice, time, play |
 | `+` `−` `f`, `r` | zoom in / out / fit, reset drag-tool changes |
 | `1` `2` `3`, `i` | axial / coronal / sagittal, trilinear ↔ nearest |

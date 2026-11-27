@@ -42,7 +42,16 @@ input[type=range]{accent-color:var(--acc);min-width:0}
 .sl{display:grid;grid-template-columns:52px minmax(0,1fr) 44px;align-items:center;gap:6px;margin:2px 0}
 .sl span:last-child{text-align:right;font-variant-numeric:tabular-nums;color:var(--dim)}
 .row{display:flex;gap:6px;align-items:center;margin:4px 0}.row input{width:70px}.row label{display:flex;gap:4px;align-items:center;color:var(--dim)}
-.win{display:flex;gap:4px;align-items:center}.win input{width:76px}
+.dual{position:relative;height:22px;margin:2px 0}
+.dual .track,.dual .fill{position:absolute;top:50%;height:4px;margin-top:-2px;border-radius:2px}
+.dual .track{left:7px;right:7px;background:#2a3038}.dual .fill{background:var(--acc)}
+.dual input{position:absolute;inset:0;width:100%;margin:0;background:none;pointer-events:none;-webkit-appearance:none;appearance:none}
+.dual input::-webkit-slider-runnable-track{background:none;border:0}
+.dual input::-moz-range-track{background:none;border:0}
+.dual input::-webkit-slider-thumb{-webkit-appearance:none;pointer-events:auto;width:14px;height:14px;border-radius:50%;background:var(--acc);border:2px solid var(--panel);cursor:ew-resize}
+.dual input::-moz-range-thumb{pointer-events:auto;width:12px;height:12px;border-radius:50%;background:var(--acc);border:2px solid var(--panel);cursor:ew-resize}
+.win{display:flex;gap:6px;align-items:center;color:var(--dim)}.win label:nth-child(2){margin-right:auto}
+.win input{width:58px;background:#1d2128;color:var(--fg);border:1px solid var(--line);border-radius:4px;padding:3px 5px;font:inherit;font-variant-numeric:tabular-nums}
 label.ck{display:flex;gap:6px;align-items:center;margin-top:4px;color:var(--dim)}
 #timebar{display:flex;gap:6px;align-items:center}#time{flex:1;min-width:0}
 #orientWrap{position:relative;height:190px;background:#0e1014;border:1px solid var(--line);border-radius:4px}
@@ -171,7 +180,8 @@ kbd{background:#1d2128;border:1px solid var(--line);border-radius:3px;padding:0 
     <h3>Orientation</h3>
     <div id="orientWrap"><canvas id="orientGL"></canvas><canvas id="orient"></canvas></div>
     <h3>Intensity</h3>
-    <div class="win"><input type="number" id="wlo" step="any"><span>–</span><input type="number" id="whi" step="any"><button id="auto">Auto</button></div>
+    <div class="dual" title="Contrast window: minimum and maximum"><div class="track"></div><div class="fill" id="wfill"></div><input type="range" id="wlo"><input type="range" id="whi"></div>
+    <div class="win"><label>min <input type="text" inputmode="decimal" id="wloV"></label><label>max <input type="text" inputmode="decimal" id="whiV"></label><button id="auto">Auto</button></div>
     <label class="ck"><input type="checkbox" id="smooth" checked> trilinear interpolation</label>
     <h3>Cursor</h3>
     <div class="mono" id="info"></div>
@@ -182,7 +192,7 @@ kbd{background:#1d2128;border:1px solid var(--line);border-radius:3px;padding:0 
       pinch zoom · <kbd>⌥</kbd>+scroll translate<br>
       click-drag = drag tool (<kbd>p</kbd> translate <kbd>c</kbd> contrast <kbd>o</kbd> rotate <kbd>z</kbd> zoom)<br>
       drag + <kbd>⌃</kbd> contrast · <kbd>⌘</kbd> zoom · <kbd>⇧</kbd> rotate · <kbd>⌥</kbd> spin<br>
-      2-finger click-drag contrast · double-click recenter<br>
+      2-finger click-drag contrast · double-click recenter (atlas mode)<br>
       <kbd>↑</kbd><kbd>↓</kbd> slice · <kbd>←</kbd><kbd>→</kbd> time · <kbd>+</kbd><kbd>−</kbd><kbd>f</kbd> zoom<br>
       <kbd>1</kbd><kbd>2</kbd><kbd>3</kbd> views · <kbd>r</kbd> reset · <kbd>space</kbd> play · <kbd>i</kbd> interp.
     </div>
