@@ -162,8 +162,8 @@ kbd{background:#1d2128;border:1px solid var(--line);border-radius:3px;padding:0 
     <div class="btns"><button id="bmClear" title="Remove the automatic alignment">Clear</button></div>
     <div class="meta" id="bmInfo"></div>
     <h3>Keypoint refinement <span id="kpN"></span></h3>
-    <div class="row"><label>Model <select id="kpModel"><option value="mls">MLS — local, rigid</option><option value="tps">Thin-plate spline — smooth, global</option></select></label></div>
-    <div class="sl" id="kpAlphaRow" title="MLS weight exponent α (weights 1/dist^2α): higher = each keypoint acts more locally"><span>Locality</span><input type="range" id="kpAlpha" min="0.5" max="3" step="0.25" value="1"><span id="kpAlphaV"></span></div>
+    <div class="row"><label>Model <select id="kpModel"><option value="mls">MLS — local, rigid</option><option value="tps">Thin-plate spline — smooth, global</option><option value="polyrigid">Polyrigid — rotation handles, invertible</option></select></label></div>
+    <div class="sl" id="kpAlphaRow" title="Weight exponent α (weights 1/dist^2α): higher = each keypoint acts more locally"><span>Locality</span><input type="range" id="kpAlpha" min="0.5" max="3" step="0.25" value="1"><span id="kpAlphaV"></span></div>
     <div class="btns"><button data-stool="pins" title="Click on the slice to add a keypoint (k)">Add</button><button data-stool="premove" title="Click a keypoint to remove it (x)">Remove</button><button id="kpReset" title="Move every keypoint back to where it was placed">Undo deform</button><button id="kpClear">Clear</button></div>
     </div>
 
@@ -253,6 +253,7 @@ kbd{background:#1d2128;border:1px solid var(--line);border-radius:3px;padding:0 
 <ol>
 <li>S. Schaefer, T. McPhail, J. Warren. Image deformation using moving least squares. <i>ACM Trans. Graph.</i> 25(3), 2006 (SIGGRAPH). <a href="https://doi.org/10.1145/1141911.1141920" target="_blank" rel="noopener">doi:10.1145/1141911.1141920</a></li>
 <li>F. L. Bookstein. Principal warps: thin-plate splines and the decomposition of deformations. <i>IEEE TPAMI</i> 11(6), 567–585, 1989. <a href="https://doi.org/10.1109/34.24792" target="_blank" rel="noopener">doi:10.1109/34.24792</a></li>
+<li>V. Arsigny, O. Commowick, N. Ayache, X. Pennec. A fast and Log-Euclidean polyaffine framework for locally linear registration. <i>J. Math. Imaging Vis.</i> 33(2), 222–238, 2009. <a href="https://doi.org/10.1007/s10851-008-0135-9" target="_blank" rel="noopener">doi:10.1007/s10851-008-0135-9</a></li>
 </ol></div></section>
 </div></div>
 <script type="module" src="js/main.js"></script>

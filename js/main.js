@@ -154,18 +154,21 @@ function psiAt(a, f, x, y) {
 const psi = (x, y) => psiAt(sl.auto, 'f', x, y);
 const srcOf = q => invert(sl.warp, q);
 function updateWarp() {
-  sl.warp = fitWarp(sl.pins.map(p => p.s), sl.pins.map(p => p.t), sl.model, sl.alpha);
+  sl.warp = fitWarp(sl.pins.map(p => p.s), sl.pins.map(p => p.t), sl.model, sl.alpha, sl.w, sl.h, sl.pins.map(p => p.r || 0));
   warpGrid((x, y) => sl.warp(...psi(x, y)), sl.w, sl.h, GN, sl.grid);
   gl.sliceWarp(sl.grid);
   $('kpN').textContent = sl.pins.length ? `${sl.pins.length}` : '';
   bmButtons();
   draw();
 }
-function hitPin(x, y) {
+function hitPin(x, y, at = p => pixToScreen(p.t)) {
   let best = -1, bd = 81;
-  sl.pins.forEach((p, i) => { const [a, b] = pixToScreen(p.t), d = (a - x) ** 2 + (b - y) ** 2; if (d < bd) { bd = d; best = i; } });
+  sl.pins.forEach((p, i) => { const [a, b] = at(p), d = (a - x) ** 2 + (b - y) ** 2; if (d < bd) { bd = d; best = i; } });
   return best;
 }
+// polyrigid: each keypoint has a rotation handle, a knob KH screen px away along the keypoint's rotated image x axis
+const KH = 28, knob = (p, r = p.r || 0) => { const t = pixToScreen(p.t), e = pixToScreen([p.t[0] + Math.cos(r), p.t[1] + Math.sin(r)]), l = Math.hypot(e[0] - t[0], e[1] - t[1]) || 1; return [t[0] + (e[0] - t[0]) * KH / l, t[1] + (e[1] - t[1]) * KH / l]; };
+const hitKnob = (x, y) => sl.model === 'polyrigid' ? hitPin(x, y, knob) : -1;
 function removePin(i) { sl.pins.splice(i, 1); hoverPin = -1; updateWarp(); }
 
 function fitSlice() {
@@ -194,8 +197,8 @@ function snapshot() {
     slice: { name: sl.name, width: sl.w, height: sl.h },
     atlas: { dataset: $('dataset').value || V.meta.name, t: st.t, time: V.meta.times[st.t], tunit: V.meta.tunit, view: st.view, tilt: st.tilt, yaw: st.yaw, spin: st.spin, center: rv(st.c), u: rv(U), v: rv(Vv), normal: rv(N) },
     placement: { x: r4(sl.x), y: r4(sl.y), rot: r4(sl.rot), pixel_um: r4(sl.s * 1000), flip: [sl.fx, sl.fy] },
-    deformation: sl.model === 'tps' ? 'tps' : 'mls-rigid', ...(sl.model === 'mls' ? { mls_alpha: sl.alpha } : {}),
-    keypoints: sl.pins.map(p => ({ source: rv(p.s), target: rv(p.t), world: world(p.t) })),
+    deformation: { tps: 'tps', mls: 'mls-rigid' }[sl.model] || sl.model, ...(sl.model !== 'tps' ? { [`${sl.model}_alpha`]: sl.alpha } : {}),
+    keypoints: sl.pins.map(p => ({ source: rv(p.s), target: rv(p.t), world: world(p.t), ...(p.r ? { rotation: r4(p.r * 180 / Math.PI) } : {}) })),
     ...(sl.auto ? { auto: sl.auto.json } : {}),
   };
 }
@@ -206,8 +209,8 @@ function restore(a) {
   orient(); fitZoom();
   st.c = A.center.slice();
   Object.assign(sl, { x: P.x, y: P.y, rot: P.rot, s: P.pixel_um / 1000, fx: P.flip[0], fy: P.flip[1] });
-  sl.pins = a.keypoints.map(k => ({ s: k.source.slice(), t: k.target.slice() }));
-  sl.model = a.deformation === 'tps' ? 'tps' : 'mls'; sl.alpha = a.mls_alpha ?? 1; syncModel();
+  sl.pins = a.keypoints.map(k => ({ s: k.source.slice(), t: k.target.slice(), r: (k.rotation || 0) * Math.PI / 180 }));
+  sl.model = ['tps', 'polyrigid'].includes(a.deformation) ? a.deformation : 'mls'; sl.alpha = a[`${sl.model}_alpha`] ?? 1; syncModel();
   bmStop(); sl.auto = a.auto ? keepAuto(makeAuto(a.auto)) : null;
   anno.pending = null;
   setTime(A.t);
@@ -215,7 +218,7 @@ function restore(a) {
 }
 function syncModel() {
   $('kpModel').value = sl.model; $('kpAlpha').value = sl.alpha; $('kpAlphaV').textContent = sl.alpha;
-  $('kpAlphaRow').style.display = sl.model === 'mls' ? '' : 'none';
+  $('kpAlphaRow').style.display = sl.model !== 'tps' ? '' : 'none';
 }
 function setSaveMsg(t) { $('saveMsg').textContent = t; }
 // each save names the version it was based on; the server refuses (409) if the file changed since
@@ -341,7 +344,7 @@ function applyState(s) {
     const { pins, auto, ...p } = a.sl;
     Object.assign(sl, p);
     sl.auto = bm.store.get(auto) || null;
-    sl.pins = pins.map(q => ({ s: q.s.slice(), t: q.t.slice() }));
+    sl.pins = pins.map(q => ({ s: q.s.slice(), t: q.t.slice(), r: q.r || 0 }));
     hoverPin = -1; syncModel(); updateWarp(); syncSlice();
   }
   setTime(a.t);
@@ -544,6 +547,13 @@ function overlay(cw, ch) {
         octx.beginPath(); octx.moveTo(...s0); octx.lineTo(...t); octx.stroke(); octx.setLineDash([]);
         octx.fillStyle = '#ffffffaa'; octx.beginPath(); octx.arc(...s0, 2, 0, 7); octx.fill();
       }
+      if (sl.model === 'polyrigid') {
+        const k = knob(p), rot = drag?.mode === 'pinrot' && drag.pin === i;
+        if (rot) { const k0 = knob(p, 0); octx.strokeStyle = '#ffffff66'; octx.lineWidth = 1; octx.setLineDash([2, 3]); octx.beginPath(); octx.moveTo(...t); octx.lineTo(...k0); octx.stroke(); octx.setLineDash([]); }
+        octx.strokeStyle = hot ? '#fff' : '#ff9f5acc'; octx.lineWidth = 1.5; octx.beginPath(); octx.moveTo(...t); octx.lineTo(...k); octx.stroke();
+        octx.fillStyle = hot ? '#fff' : '#ff9f5a'; octx.strokeStyle = '#1a0d00'; octx.beginPath(); octx.arc(...k, 3.5, 0, 7); octx.fill(); octx.stroke();
+        if (rot) { const k0 = knob(p, 0), a = [k0[0] - t[0], k0[1] - t[1]], b = [k[0] - t[0], k[1] - t[1]], d = -Math.atan2(a[0] * b[1] - a[1] * b[0], a[0] * b[0] + a[1] * b[1]) * 180 / Math.PI; octx.fillStyle = '#fff'; octx.font = '600 11px system-ui'; octx.fillText(`${d > 0 ? '+' : ''}${d.toFixed(1)}°`, k[0] + 7, k[1] + 4); }
+      }
       octx.fillStyle = hot ? (stool === 'premove' && mode === 'slice' ? '#ff4d4d' : '#fff') : '#ff9f5a'; octx.strokeStyle = '#1a0d00'; octx.lineWidth = 1.5;
       octx.beginPath(); octx.arc(...t, hot ? 7 : 5.5, 0, 7); octx.fill(); octx.stroke();
       octx.fillStyle = '#ffd9bd'; octx.font = '600 11px system-ui'; octx.fillText(i + 1, t[0] + 8, t[1] - 7);
@@ -735,7 +745,7 @@ for (const id of ['sOp', 'sTol']) $(id).oninput = () => { syncSlice(); draw(); }
 $('sPx').onchange = e => { if (+e.target.value > 0) { sl.s = e.target.value / 1000; syncSlice(); draw(); } };
 $('sRot').onchange = e => { sl.rot = wrap(+e.target.value || 0); syncSlice(); draw(); };
 $('sFit').onclick = fitSlice;
-$('kpReset').onclick = () => { sl.pins.forEach(p => (p.t = p.s.slice())); updateWarp(); };
+$('kpReset').onclick = () => { sl.pins.forEach(p => { p.t = p.s.slice(); p.r = 0; }); updateWarp(); checkpoint(); };
 $('kpClear').onclick = () => { sl.pins = []; hoverPin = -1; updateWarp(); };
 $('annoExport').onclick = exportAnno;
 document.querySelectorAll('[data-bm]').forEach(b => (b.onclick = e => { e.preventDefault(); bmRun(b.dataset.bm); }));
@@ -797,7 +807,8 @@ view.addEventListener('pointerdown', e => {
   view.setPointerCapture(e.pointerId);
   const [x0, y0] = local(e);
   if (mode === 'slice' && sl.loaded && e.button === 0 && !e.ctrlKey && !e.metaKey && !e.shiftKey) {
-    const h = $('kpShow').checked ? hitPin(x0, y0) : -1;
+    const h = $('kpShow').checked ? hitPin(x0, y0) : -1, hk = h < 0 && $('kpShow').checked && stool !== 'premove' && !e.altKey ? hitKnob(x0, y0) : -1;
+    if (hk >= 0) { drag = { x: e.clientX, y: e.clientY, mode: 'pinrot', pin: hk }; view.classList.add('dragging'); e.preventDefault(); draw(); return; }
     if (h >= 0 && (e.altKey || stool === 'premove')) { removePin(h); e.preventDefault(); return; }
     if (h >= 0 || stool === 'pins') {
       drag = { x: e.clientX, y: e.clientY, x0: e.clientX, y0: e.clientY, mode: h >= 0 ? 'pin' : 'addpin', pin: h >= 0 ? h : undefined };
@@ -820,7 +831,8 @@ view.addEventListener('pointermove', e => {
   if (!V) return;
   if (!drag) {
     if (mode === 'slice' && sl.loaded && $('kpShow').checked) {
-      const h = hitPin(x, y);
+      let h = hitPin(x, y);
+      if (h < 0) h = hitKnob(x, y);
       if (h !== hoverPin) { hoverPin = h; view.classList.toggle('onpin', h >= 0); draw(); }
     }
     if (frame) info();
@@ -833,6 +845,7 @@ view.addEventListener('pointermove', e => {
   }
   if (drag.mode === 'addpin') return;
   if (drag.mode === 'pin') { sl.pins[drag.pin].t = toPixel(x, y); updateWarp(); info(); return; }
+  if (drag.mode === 'pinrot') { const p = sl.pins[drag.pin], m = toPixel(x, y); p.r = Math.atan2(m[1] - p.t[1], m[0] - p.t[0]); updateWarp(); return; }
   if (drag.mode === 'pan') pan(dx, dy);
   else if (drag.mode === 'zoom') zoomAt(st.zoom * Math.exp(dy * 0.01), drag.px, drag.py);
   else if (drag.mode === 'rot') { st.yaw = clamp(st.yaw + dx * 0.3, -90, 90); st.tilt = clamp(st.tilt + dy * 0.3, -90, 90); orient(); }
@@ -857,6 +870,7 @@ const endDrag = e => {
     hoverPin = sl.pins.length - 1;
     updateWarp();
   }
+  if (drag?.mode === 'pinrot') { drag = null; draw(); }
   drag = null; view.classList.remove('dragging');
   checkpoint();
 };
