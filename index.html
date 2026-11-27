@@ -51,7 +51,7 @@ label.ck{display:flex;gap:6px;align-items:center;margin-top:4px;color:var(--dim)
 .meta{color:var(--dim);font-size:11px;margin-top:4px;word-break:break-all}
 .help{font-size:11px;color:var(--dim);line-height:1.6}
 #modeSw{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);display:flex;border:1px solid var(--line);border-radius:6px;overflow:hidden}
-#modeSw button{border:0;border-radius:0;padding:5px 14px;background:#1d2128;color:var(--dim)}
+#modeSw button{white-space:nowrap;border:0;border-radius:0;padding:5px 14px;background:#1d2128;color:var(--dim)}
 #modeSw button[data-mode=slice].on{background:var(--sl);color:#1a0d00}
 #modeSw button[data-mode=atlas].on{background:#4cc2ff;color:#001018}
 body[data-mode=slice] #left,body[data-mode=atlas] #right{background:#171c23;box-shadow:inset 0 0 0 2px var(--acc)}
@@ -64,6 +64,7 @@ kbd{background:#1d2128;border:1px solid var(--line);border-radius:3px;padding:0 
   html,body{overflow:auto}
   #app{height:auto;grid-template-columns:minmax(0,1fr) 34px;grid-template-rows:auto 60vh auto auto;grid-template-areas:"h h" "v s" "l l" "r r"}
   #left,#right{border:0;border-top:1px solid var(--line);overflow:visible}
+  #modeSw{position:static;transform:none;margin-left:auto}#status{margin-left:0}
 }
 </style>
 </head>
