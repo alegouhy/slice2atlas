@@ -3,6 +3,7 @@ import { openPrepared, openNifti } from './data.js';
 import { listImages, isImage, decode } from './slice.js';
 import { SurfaceView, loadSurface } from './surface.js';
 import { fitWarp, invert, warpGrid } from './warp.js';
+import { bil, expv, amul, ainv, aapply } from './svf.js';
 import { dot, add, sub, scale, cross, norm, rot, aff, lin, affInv } from './vec.js';
 
 const $ = id => document.getElementById(id);
@@ -19,8 +20,8 @@ const VIEWS = Object.keys(BASES);
 
 const st = { view: 'axial', tilt: 0, yaw: 0, spin: 0, t: 0, c: [0, 0, 0], zoom: 0.1, win: [0, 1] };
 const W = { az: -40, el: 25 };
-const GN = 64;
-const sl = { name: '', w: 0, h: 0, s: 0.01, x: 0, y: 0, rot: 0, fx: 1, fy: 1, bg: [0, 0, 0], loaded: false, pins: [], model: 'mls', alpha: 1, warp: (x, y) => [x, y], grid: new Float32Array((GN + 1) ** 2 * 2) };
+const GN = 128;
+const sl = { name: '', w: 0, h: 0, s: 0.01, x: 0, y: 0, rot: 0, fx: 1, fy: 1, bg: [0, 0, 0], loaded: false, pins: [], model: 'mls', alpha: 1, auto: null, rgb: null, warp: (x, y) => [x, y], grid: new Float32Array((GN + 1) ** 2 * 2) };
 let hoverPin = -1, anno = { saved: null, exists: false, pending: null, ok: true, base: null, conflict: null };
 let ds = null, V = null, frame = null, U, Vv, N, sr = null, playing = null, pending = false, mouse = null, wheelAcc = 0;
 
@@ -124,24 +125,40 @@ function sliceM(cw, ch) {
   const tx = sl.x - cx - (X[0] + Y[0]) / 2, ty = sl.y - cy - (X[1] + Y[1]) / 2;
   return [X[0] / hw, X[1] / hh, 0, Y[0] / hw, Y[1] / hh, 0, tx / hw, ty / hh, 1];
 }
-function toPixel(mx, my) {
-  const cw = view.clientWidth, ch = view.clientHeight, [cx, cy] = planeC();
-  const dx = cx + (mx - cw / 2) * st.zoom - sl.x, dy = cy + (ch / 2 - my) * st.zoom - sl.y;
-  const a = -rad(sl.rot), c = Math.cos(a), s = Math.sin(a);
+// placement: image px (after automatic alignment and keypoint warp) ↔ plane mm
+function place([px, py]) {
+  const [X, Y] = sliceAxes(), u = px / sl.w - 0.5, v = py / sl.h - 0.5;
+  return [sl.x + X[0] * u + Y[0] * v, sl.y + X[1] * u + Y[1] * v];
+}
+function unplace([x, y]) {
+  const dx = x - sl.x, dy = y - sl.y, a = -rad(sl.rot), c = Math.cos(a), s = Math.sin(a);
   return [(c * dx - s * dy) / (sl.s * sl.fx) + sl.w / 2, -(s * dx + c * dy) / (sl.s * sl.fy) + sl.h / 2];
 }
-// pins: s = where placed (image px), t = where dragged (image px, before placement)
-function pixToScreen([px, py]) {
-  const cw = view.clientWidth, ch = view.clientHeight, [cx, cy] = planeC(), [X, Y] = sliceAxes();
-  const u = px / sl.w - 0.5, v = py / sl.h - 0.5;
-  return [cw / 2 + (sl.x + X[0] * u + Y[0] * v - cx) / st.zoom, ch / 2 - (sl.y + X[1] * u + Y[1] * v - cy) / st.zoom];
+function planeToScreen([x, y]) {
+  const [cx, cy] = planeC();
+  return [view.clientWidth / 2 + (x - cx) / st.zoom, view.clientHeight / 2 - (y - cy) / st.zoom];
 }
+function toPixel(mx, my) {
+  const [cx, cy] = planeC();
+  return unplace([cx + (mx - view.clientWidth / 2) * st.zoom, cy + (view.clientHeight / 2 - my) * st.zoom]);
+}
+// pins: s = where placed, t = where dragged (image px after automatic alignment, before placement)
+const pixToScreen = p => planeToScreen(place(p));
+// automatic alignment ψ = A0⁻¹ ∘ exp(−v) ∘ T⁻¹ ∘ A0 (image px → aligned image px), ψ⁻¹ = A0⁻¹ ∘ T ∘ exp(v) ∘ A0:
+// T affine and v SVF on the atlas plane grid of the run, A0 = placement at that time
+function psiAt(a, f, x, y) {
+  if (!a) return [x, y];
+  const { pre, u, post } = a[f], [X, Y] = aapply(pre, x, y), d = u ? bil(u, a.nx, a.ny, (X - a.x0) / a.h, (Y - a.y0) / a.h) : [0, 0];
+  return aapply(post, X + d[0] * a.h, Y + d[1] * a.h);
+}
+const psi = (x, y) => psiAt(sl.auto, 'f', x, y);
 const srcOf = q => invert(sl.warp, q);
 function updateWarp() {
   sl.warp = fitWarp(sl.pins.map(p => p.s), sl.pins.map(p => p.t), sl.model, sl.alpha);
-  warpGrid(sl.warp, sl.w, sl.h, GN, sl.grid);
+  warpGrid((x, y) => sl.warp(...psi(x, y)), sl.w, sl.h, GN, sl.grid);
   gl.sliceWarp(sl.grid);
   $('kpN').textContent = sl.pins.length ? `${sl.pins.length}` : '';
+  bmButtons();
   draw();
 }
 function hitPin(x, y) {
@@ -170,11 +187,8 @@ function syncSlice() {
 const annoPath = () => `annotations/${sl.name.replace(/\.[^.]+$/, '')}.json`;
 const r4 = x => Math.round(x * 1e4) / 1e4, rv = a => a.map(r4);
 function snapshot() {
-  const o = add(V.vc, N, depth()), [X, Y] = sliceAxes();
-  const world = ([px, py]) => {
-    const u = px / sl.w - 0.5, v = py / sl.h - 0.5;
-    return rv(add(add(o, U, sl.x + X[0] * u + Y[0] * v), Vv, sl.y + X[1] * u + Y[1] * v));
-  };
+  const o = add(V.vc, N, depth());
+  const world = p => { const [x, y] = place(p); return rv(add(add(o, U, x), Vv, y)); };
   return {
     version: 1,
     slice: { name: sl.name, width: sl.w, height: sl.h },
@@ -182,6 +196,7 @@ function snapshot() {
     placement: { x: r4(sl.x), y: r4(sl.y), rot: r4(sl.rot), pixel_um: r4(sl.s * 1000), flip: [sl.fx, sl.fy] },
     deformation: sl.model === 'tps' ? 'tps' : 'mls-rigid', ...(sl.model === 'mls' ? { mls_alpha: sl.alpha } : {}),
     keypoints: sl.pins.map(p => ({ source: rv(p.s), target: rv(p.t), world: world(p.t) })),
+    ...(sl.auto ? { auto: sl.auto.json } : {}),
   };
 }
 function restore(a) {
@@ -193,6 +208,7 @@ function restore(a) {
   Object.assign(sl, { x: P.x, y: P.y, rot: P.rot, s: P.pixel_um / 1000, fx: P.flip[0], fy: P.flip[1] });
   sl.pins = a.keypoints.map(k => ({ s: k.source.slice(), t: k.target.slice() }));
   sl.model = a.deformation === 'tps' ? 'tps' : 'mls'; sl.alpha = a.mls_alpha ?? 1; syncModel();
+  bmStop(); sl.auto = a.auto ? keepAuto(makeAuto(a.auto)) : null;
   anno.pending = null;
   setTime(A.t);
   updateWarp(); syncSlice();
@@ -206,9 +222,9 @@ function setSaveMsg(t) { $('saveMsg').textContent = t; }
 const sha = async t => crypto.subtle ? [...new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(t)))].map(b => b.toString(16).padStart(2, '0')).join('') : null;
 let saving = false;
 async function autosave() {
-  if (!sl.loaded || !V || drag || anno.pending || anno.conflict || saving) return;
+  if (!sl.loaded || !V || drag || anno.pending || anno.conflict || saving || bm.worker) return;
   const j = JSON.stringify(snapshot());
-  if (j === anno.saved || (!sl.pins.length && !anno.exists) || !anno.ok) return;
+  if (j === anno.saved || (!sl.pins.length && !sl.auto && !anno.exists) || !anno.ok) return;
   saving = true;
   try {
     const h = anno.base === null ? 'none' : await sha(anno.base), headers = h ? { 'X-Base': h } : {};
@@ -276,23 +292,197 @@ async function loadSlice(blob, name) {
     $('status').textContent = `loading ${name}…`;
     const im = await decode(blob, Math.min(gl.max2D, 8192));
     gl.uploadImage(im.bmp);
+    const k = Math.min(1, 2048 / Math.max(im.w, im.h)), gw = Math.max(1, Math.round(im.w * k)), gh = Math.max(1, Math.round(im.h * k));
+    const g = new OffscreenCanvas(gw, gh).getContext('2d', { willReadFrequently: true });
+    g.imageSmoothingQuality = 'high'; g.drawImage(im.bmp, 0, 0, gw, gh);
     im.bmp.close();
-    Object.assign(sl, { name, w: im.w, h: im.h, bg: im.bg, rot: 0, fx: 1, fy: 1, loaded: true, pins: [] });
+    bmStop();
+    Object.assign(sl, { name, w: im.w, h: im.h, bg: im.bg, rot: 0, fx: 1, fy: 1, loaded: true, pins: [], auto: null, rgb: { w: gw, h: gh, d: g.getImageData(0, 0, gw, gh).data } });
     updateWarp();
     $('sMeta').textContent = `${name} — ${im.w}×${im.h} px`;
     $('status').textContent = '';
     if (V) fitSlice(); else syncSlice();
     await loadAnno();
+    resetHistory();
   } catch (e) {
     console.error(e);
     $('status').textContent = `error: ${e.message}`;
   }
 }
 
+// undo/redo of the alignment (plane, depth, day, slice placement, keypoints, model);
+// view zoom/translation and display settings are not tracked
+const hist = { list: [], i: -1, timer: 0, restoring: false };
+function alignState() {
+  return JSON.stringify({
+    view: st.view, tilt: st.tilt, yaw: st.yaw, spin: st.spin, depth: Math.round(depth() * 1e6) / 1e6, t: st.t,
+    sl: sl.loaded ? { x: sl.x, y: sl.y, rot: sl.rot, s: sl.s, fx: sl.fx, fy: sl.fy, model: sl.model, alpha: sl.alpha, pins: sl.pins, auto: sl.auto?.id ?? 0 } : null,
+  });
+}
+function checkpoint() {
+  clearTimeout(hist.timer);
+  if (!V || drag || hist.restoring || bm.worker) return;
+  const s = alignState();
+  if (s === hist.list[hist.i]) return;
+  hist.list = hist.list.slice(0, hist.i + 1);
+  hist.list.push(s);
+  if (hist.list.length > 300) hist.list.shift();
+  hist.i = hist.list.length - 1;
+  syncUndo();
+}
+const scheduleCheckpoint = () => { clearTimeout(hist.timer); hist.timer = setTimeout(checkpoint, 400); };
+function resetHistory() { hist.list = []; hist.i = -1; checkpoint(); }
+function applyState(s) {
+  const a = JSON.parse(s);
+  hist.restoring = true;
+  Object.assign(st, { view: a.view, tilt: a.tilt, yaw: a.yaw, spin: a.spin });
+  orient(); setDepth(a.depth);
+  if (a.sl && sl.loaded) {
+    const { pins, auto, ...p } = a.sl;
+    Object.assign(sl, p);
+    sl.auto = bm.store.get(auto) || null;
+    sl.pins = pins.map(q => ({ s: q.s.slice(), t: q.t.slice() }));
+    hoverPin = -1; syncModel(); updateWarp(); syncSlice();
+  }
+  setTime(a.t);
+  hist.restoring = false;
+}
+function undo() { checkpoint(); if (hist.i > 0) applyState(hist.list[--hist.i]); syncUndo(); }
+function redo() { if (hist.i < hist.list.length - 1) applyState(hist.list[++hist.i]); syncUndo(); }
+function syncUndo() { $('undo').disabled = hist.i <= 0; $('redo').disabled = hist.i >= hist.list.length - 1; }
+
+// automatic alignment: 2D block matching in the SVF framework (js/bm-worker.js); reference = atlas plane, moving = slice
+const bm = { worker: null, run: null, seq: 0, store: new Map() };
+const SIM = { cc2: 'CC²', cc: 'CC' };
+const p7 = x => +x.toPrecision(7);
+function makeAuto({ grid, placement: A0, affine: T = [1, 0, 0, 1, 0, 0], velocity, ...opt }) {
+  opt.stages ??= [];
+  const [nx, ny] = grid.dims, h = grid.spacing, vg = velocity && Float32Array.from(velocity, x => x / h), Ai = ainv(A0);
+  return {
+    id: ++bm.seq, x0: grid.origin[0], y0: grid.origin[1], h, nx, ny,
+    f: { pre: amul(ainv(T), A0), u: vg && expv(vg, nx, ny, -1), post: Ai },
+    b: { pre: A0, u: vg && expv(vg, nx, ny, 1), post: amul(Ai, T) },
+    T, A0, json: { method: 'block-matching-svf', ...opt, grid, placement: A0, affine: T, velocity: velocity && Array.from(velocity, r4) },
+  };
+}
+const keepAuto = a => (bm.store.set(a.id, a), a);
+// options of one stage (each stage has its own)
+const bmOpt = stage => {
+  const v = k => $(`bm-${stage}-${k}`), n = (k, d, lo, hi, int = true) => { const x = +v(k).value; return isFinite(x) && x > 0 ? clamp(int ? Math.round(x) : x, lo, hi) : d; };
+  const o = { similarity: v('similarity').value, patch: n('patch', 5, 2, 31), search: n('search', 3, 1, 20), levels: n('levels', 3, 1, 6), iterations: n('iterations', 10, 1, 200) };
+  return stage === 'nonlinear' ? { ...o, fluid_sigma: n('fluid_sigma', 4, 0.5, 20, false), diffusion_sigma: +v('diffusion_sigma').value > 0 ? n('diffusion_sigma', 4, 0, 20, false) : 0 } : o;
+};
+const STAGES = { rigid: 'rigid', affine: 'affine', nonlinear: 'non-linear' };
+// slice luminance, background keyed to its colour as in the overlay, box-halved down to about the reference spacing
+function sliceGray(h) {
+  let { w, h: H, d } = sl.rgb, g = new Float32Array(w * H);
+  const L = (r, g, b) => 0.299 * r + 0.587 * g + 0.114 * b, bg = sl.bg, bL = L(...bg), key = $('sKey').checked, tol = $('sTol').value / 100;
+  for (let i = 0; i < g.length; i++) {
+    const r = d[4 * i] / 255, gg = d[4 * i + 1] / 255, b = d[4 * i + 2] / 255, dist = Math.hypot(r - bg[0], gg - bg[1], b - bg[2]);
+    let a = d[4 * i + 3] / 255;
+    if (key) { const e = tol * 1.6 + 0.02, t = clamp((dist - tol) / (e - tol), 0, 1); a *= t * t * (3 - 2 * t); }
+    g[i] = bL + a * (L(r, gg, b) - bL);
+  }
+  let px = sl.s * sl.w / w;
+  while (px * 2 <= h && w > 16 && H > 16) {
+    const w2 = w >> 1, h2 = H >> 1, o = new Float32Array(w2 * h2);
+    for (let j = 0; j < h2; j++) for (let i = 0; i < w2; i++) { const k = 2 * j * w + 2 * i; o[j * w2 + i] = (g[k] + g[k + 1] + g[k + w] + g[k + w + 1]) / 4; }
+    g = o; w = w2; H = h2; px *= 2;
+  }
+  return { g, w, h: H, k: w / sl.w };
+}
+// reference grid on the atlas plane (atlas voxel spacing) over the slice footprint; R = atlas, M = slice pulled back through the placement
+function bmInput() {
+  const f = ds.get(st.t);
+  if (!f) throw Error('atlas frame not loaded');
+  let h = Math.min(...[0, 1, 2].map(k => Math.hypot(V.A[0][k], V.A[1][k], V.A[2][k])));
+  const o = add(V.vc, N, depth()), P = [];
+  for (let i = 0; i <= 32; i++) for (const [a, b] of [[i / 32, 0], [i / 32, 1], [0, i / 32], [1, i / 32]]) P.push(place([a * sl.w, b * sl.h]), place(psi(a * sl.w, b * sl.h)));
+  const cu = V.corners.map(c => dot(sub(c, o), U)), cv = V.corners.map(c => dot(sub(c, o), Vv));
+  let [x0, x1, y0, y1] = [Math.min(...P.map(p => p[0])), Math.max(...P.map(p => p[0])), Math.min(...P.map(p => p[1])), Math.max(...P.map(p => p[1]))];
+  const px = (x1 - x0) * 0.1, py = (y1 - y0) * 0.1;
+  x0 = Math.max(x0 - px, Math.min(...cu)); x1 = Math.min(x1 + px, Math.max(...cu)); y0 = Math.max(y0 - py, Math.min(...cv)); y1 = Math.min(y1 + py, Math.max(...cv));
+  if (!(x1 > x0 && y1 > y0)) throw Error('slice is outside the atlas');
+  h = Math.max(h, (x1 - x0) / 767, (y1 - y0) / 767);
+  const nx = Math.floor((x1 - x0) / h) + 1, ny = Math.floor((y1 - y0) / h) + 1, n = nx * ny;
+  const R = new Float32Array(n), Rm = new Uint8Array(n), M = new Float32Array(n), Mm = new Uint8Array(n);
+  const G = sliceGray(h), fd = f.dims, sc = fd.map((x, i) => x / V.dims[i]), D = f.data, Vd = V.dims;
+  for (let j = 0, k = 0; j < ny; j++) for (let i = 0; i < nx; i++, k++) {
+    const x = x0 + i * h, y = y0 + j * h, vx = aff(V.Ai, add(add(o, U, x), Vv, y));
+    if (vx.every((c, a) => c >= -0.5 && c <= Vd[a] - 0.5)) {
+      const q = vx.map((c, a) => clamp((c + 0.5) * sc[a] - 0.5, 0, fd[a] - 1)), b = q.map((c, a) => Math.min(fd[a] - 2, c | 0)), t = q.map((c, a) => c - b[a]);
+      let s = 0;
+      for (let c = 0; c < 8; c++) {
+        const e = [c & 1, c >> 1 & 1, c >> 2 & 1], w = e.reduce((m, z, a) => m * (z ? t[a] : 1 - t[a]), 1);
+        if (w) s += w * D[b[0] + e[0] + fd[0] * (b[1] + e[1] + fd[1] * (b[2] + e[2]))];
+      }
+      R[k] = s; Rm[k] = 1;
+    }
+    const p = unplace([x, y]);
+    if (p[0] >= 0 && p[1] >= 0 && p[0] <= sl.w && p[1] <= sl.h) {
+      const gx = clamp(p[0] * G.k - 0.5, 0, G.w - 1), gy = clamp(p[1] * G.k - 0.5, 0, G.h - 1);
+      M[k] = bil(G.g, G.w, G.h, gx, gy, 1)[0]; Mm[k] = 1;
+    }
+  }
+  const t = place([0, 0]), ex = place([1, 0]), ey = place([0, 1]);
+  return { R, Rm, M, Mm, nx, ny, h, x0, y0, A0: [ex[0] - t[0], ex[1] - t[1], ey[0] - t[0], ey[1] - t[1], t[0], t[1]].map(p7), preview: !f.full };
+}
+// rigid / affine start from identity / the current linear part and drop what follows; non-linear keeps the linear part
+function bmRun(stage) {
+  if (bm.worker) { bmStop(); return; }
+  if (!V || !sl.loaded) return;
+  let inp;
+  try { inp = bmInput(); } catch (e) { $('bmInfo').textContent = e.message; return; }
+  const opt = bmOpt(stage), t0 = performance.now(), sim = SIM[opt.similarity], h = inp.h, [ox, oy] = [inp.x0, inp.y0], prev = sl.auto;
+  const sopt = { stage: STAGES[stage], ...opt };
+  const keepT = stage !== 'rigid' && prev, stages = [...(keepT ? prev.json.stages.filter(x => x.stage !== 'non-linear' && (stage === 'nonlinear' || x.stage !== 'affine')) : []), sopt];
+  // current linear part moved into this run's frame: T' = A0' A0⁻¹ T A0 A0'⁻¹ (plane mm), then grid units
+  const T = keepT ? amul(amul(inp.A0, ainv(prev.A0)), amul(prev.T, amul(prev.A0, ainv(inp.A0)))) : [1, 0, 0, 1, 0, 0];
+  const T0 = [T[0], T[1], T[2], T[3], (T[4] - ox + T[0] * ox + T[2] * oy) / h, (T[5] - oy + T[1] * ox + T[3] * oy) / h];
+  const toMM = ([a, b, c, d, e, f], s) => [a, b, c, d, ox - a * ox - c * oy + s * e, oy - b * ox - d * oy + s * f].map(p7);
+  const result = m => makeAuto({ stages, grid: { origin: [p7(ox), p7(oy)], spacing: p7(h * m.scale), dims: [m.nx, m.ny] }, placement: inp.A0, affine: toMM(m.A, h * m.scale), velocity: m.v && m.v.map(x => x * h * m.scale) });
+  // keypoints stay on the same tissue (targets stay put)
+  const src = new WeakMap(sl.pins.map(p => [p, psiAt(prev, 'b', ...p.s)]));
+  const w = bm.worker = new Worker(new URL('./bm-worker.js', import.meta.url), { type: 'module' });
+  bm.run = stage; bmButtons();
+  $('bmInfo').textContent = `${inp.nx}×${inp.ny} reference grid, ${+(h * 1000).toPrecision(3)} µm${inp.preview ? ' (atlas preview)' : ''}…`;
+  w.onmessage = ({ data: m }) => {
+    if (m.error) { bmStop(); $('bmInfo').textContent = `failed: ${m.error}`; return; }
+    const a = result(m);
+    for (const p of sl.pins) p.s = psiAt(a, 'f', ...(src.get(p) ?? psiAt(sl.auto, 'b', ...p.s)));
+    sl.auto = a; updateWarp();
+    if (!m.done) { $('bmInfo').textContent = `${STAGES[stage]} · level ${m.level}/${m.levels} · iteration ${m.it} · ${m.blocks} blocks · ${sim} ${m.score.toFixed(3)}`; return; }
+    bmStop();
+    $('bmInfo').textContent = `${STAGES[stage]} done in ${((performance.now() - t0) / 1000).toFixed(1)} s · ${sim} ${m.score.toFixed(3)}`;
+  };
+  w.onerror = e => { bmStop(); $('bmInfo').textContent = `failed: ${e.message}`; };
+  w.postMessage({ R: inp.R, Rm: inp.Rm, M: inp.M, Mm: inp.Mm, nx: inp.nx, ny: inp.ny, opt: { ...opt, stage, T0, fluid: opt.fluid_sigma, diffusion: opt.diffusion_sigma } }, [inp.R.buffer, inp.Rm.buffer, inp.M.buffer, inp.Mm.buffer]);
+}
+// running: the clicked stage button becomes Stop, the others are disabled; ✓ marks the stages of the current alignment
+function bmButtons(run = bm.run) {
+  const done = new Set((sl.auto?.json.stages || []).map(x => x.stage));
+  document.querySelectorAll('[data-bm]').forEach(b => {
+    const k = b.dataset.bm;
+    b.textContent = run === k ? 'Stop' : 'Run'; b.classList.toggle('on', run === k); b.disabled = !!run && run !== k;
+    $(`bmOk-${k}`).textContent = done.has(STAGES[k]) ? '✓' : '';
+  });
+  $('bmClear').disabled = !!run;
+}
+// stopping keeps the latest estimate
+function bmStop() {
+  if (!bm.worker) return;
+  bm.worker.terminate(); bm.worker = null; bm.run = null;
+  if (sl.auto) keepAuto(sl.auto);
+  bmButtons();
+  if (/^(rigid|affine|non-linear) ·/.test($('bmInfo').textContent)) $('bmInfo').textContent += ' · stopped';
+  checkpoint();
+}
+
 const draw = () => { if (!pending) { pending = true; requestAnimationFrame(render); } };
 
 function render() {
   pending = false;
+  scheduleCheckpoint();
   const cw = view.clientWidth, ch = view.clientHeight;
   if (!V) { gl.draw(null, [0, 0, 0], [0, 0, 0], [0, 0, 0], [1, 0], BG); return; }
   const f = ds.get(st.t);
@@ -333,16 +523,16 @@ function overlay(cw, ch) {
   octx.font = '11px system-ui'; octx.fillText(`${+mm.toPrecision(3)} mm`, 14, ch - 22);
   if (sl.loaded && $('sShow').checked) {
     if ($('kpGrid').checked) {
-      const m = GN + 1, S = (i, j) => pixToScreen([sl.grid[(j * m + i) * 2] * sl.w, sl.grid[(j * m + i) * 2 + 1] * sl.h]);
+      const m = GN + 1, S = (i, j) => planeToScreen(place([sl.grid[(j * m + i) * 2] * sl.w, sl.grid[(j * m + i) * 2 + 1] * sl.h]));
       octx.strokeStyle = '#ff9f5a66'; octx.lineWidth = 1; octx.beginPath();
-      for (let a = 0; a <= GN; a += 8) for (const ij of [0, 1]) for (let b = 0; b <= GN; b++) {
+      for (let a = 0; a <= GN; a += GN / 8) for (const ij of [0, 1]) for (let b = 0; b <= GN; b++) {
         const p = ij ? S(a, b) : S(b, a);
         b ? octx.lineTo(...p) : octx.moveTo(...p);
       }
       octx.stroke();
     }
     if (drag?.mode === 'srot') {
-      const [ox, oy] = pixToScreen([sl.w / 2, sl.h / 2]);
+      const [ox, oy] = planeToScreen(place([sl.w / 2, sl.h / 2]));
       octx.strokeStyle = '#ff9f5a'; octx.lineWidth = 1.5;
       octx.beginPath(); octx.arc(ox, oy, 6, 0, 7); octx.moveTo(ox - 11, oy); octx.lineTo(ox + 11, oy); octx.moveTo(ox, oy - 11); octx.lineTo(ox, oy + 11); octx.stroke();
       octx.setLineDash([4, 4]); octx.beginPath(); octx.moveTo(ox, oy); octx.lineTo(drag.lx, drag.ly); octx.stroke(); octx.setLineDash([]);
@@ -468,7 +658,7 @@ function widget() {
 
 async function load(src) {
   try {
-    stop();
+    stop(); bmStop();
     ds?.close();
     ds = null; V = null; frame = null; gl.shown = {}; surf = false; sv.set(null);
     $('status').textContent = 'loading…';
@@ -493,6 +683,7 @@ async function load(src) {
     setTime(0);
     if (anno.pending) restore(anno.pending);
     else if (sl.loaded) fitSlice();
+    resetHistory();
     $('status').textContent = '';
   } catch (e) {
     console.error(e);
@@ -547,6 +738,8 @@ $('sFit').onclick = fitSlice;
 $('kpReset').onclick = () => { sl.pins.forEach(p => (p.t = p.s.slice())); updateWarp(); };
 $('kpClear').onclick = () => { sl.pins = []; hoverPin = -1; updateWarp(); };
 $('annoExport').onclick = exportAnno;
+document.querySelectorAll('[data-bm]').forEach(b => (b.onclick = e => { e.preventDefault(); bmRun(b.dataset.bm); }));
+$('bmClear').onclick = () => { bmStop(); for (const p of sl.pins) p.s = psiAt(sl.auto, 'b', ...p.s); sl.auto = null; $('bmInfo').textContent = ''; updateWarp(); checkpoint(); };
 $('kpModel').onchange = e => { sl.model = e.target.value; syncModel(); updateWarp(); };
 $('kpAlpha').oninput = e => { sl.alpha = +e.target.value; syncModel(); updateWarp(); };
 syncModel();
@@ -647,7 +840,7 @@ view.addEventListener('pointermove', e => {
   else if (drag.mode === 'smove') { sl.x += dx * st.zoom; sl.y -= dy * st.zoom; }
   else if (drag.mode === 'srot') {
     // grab-rotate about the slice centre: the slice turns with the cursor
-    const [ox, oy] = pixToScreen([sl.w / 2, sl.h / 2]);
+    const [ox, oy] = planeToScreen(place([sl.w / 2, sl.h / 2]));
     if (Math.hypot(x - ox, y - oy) > 12 && Math.hypot(drag.lx - ox, drag.ly - oy) > 12)
       sl.rot = wrap(sl.rot + (Math.atan2(oy - y, x - ox) - Math.atan2(oy - drag.ly, drag.lx - ox)) * 180 / Math.PI);
   }
@@ -665,6 +858,7 @@ const endDrag = e => {
     updateWarp();
   }
   drag = null; view.classList.remove('dragging');
+  checkpoint();
 };
 view.addEventListener('pointerup', endDrag);
 view.addEventListener('pointercancel', endDrag);
@@ -732,7 +926,23 @@ oc.addEventListener('pointermove', e => {
 });
 oc.addEventListener('pointerup', () => { oc.d = null; });
 
+const helpOpen = () => !$('help').hidden || !$('ack').hidden;
+function toggleHelp(on = !helpOpen(), id = 'help') { $('help').hidden = $('ack').hidden = true; $(id).hidden = !on; }
+$('helpBtn').onclick = () => toggleHelp(true);
+$('ackBtn').onclick = $('lab').onclick = () => toggleHelp(true, 'ack');
+for (const id of ['help', 'ack']) { $(`${id}Close`).onclick = () => toggleHelp(false); $(id).onclick = e => { if (e.target === $(id)) toggleHelp(false); }; }
+$('undo').onclick = undo;
+$('redo').onclick = redo;
+
 addEventListener('keydown', e => {
+  const typing = e.target.matches?.('input[type=number], input[type=text], select');
+  if (helpOpen() && (e.key === 'Escape' || e.key === '?')) { toggleHelp(false); e.preventDefault(); return; }
+  if (!typing && e.key === '?') { toggleHelp(true); e.preventDefault(); return; }
+  if (!typing && (e.metaKey || e.ctrlKey) && !e.altKey) {
+    const k = e.key.toLowerCase();
+    if (k === 'z' || k === 'y') { e.preventDefault(); if (k === 'y' || e.shiftKey) redo(); else undo(); return; }
+  }
+  if (helpOpen()) return;
   if (!V || e.metaKey || e.ctrlKey || e.target.matches?.('input[type=number], input[type=text], select')) return;
   const k = e.key, big = e.shiftKey ? 10 : 1;
   if (k === 'Tab') setMode(mode === 'atlas' ? 'slice' : 'atlas');

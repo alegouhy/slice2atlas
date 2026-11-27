@@ -12,6 +12,9 @@ html,body{overscroll-behavior:none;margin:0;height:100%;background:var(--bg);col
 header{grid-area:h;position:relative;display:flex;gap:10px;align-items:center;padding:6px 10px;background:var(--panel);border-bottom:1px solid var(--line);min-width:0}
 header b{letter-spacing:.3px}
 header .side{font-size:11px;text-transform:uppercase;letter-spacing:.8px;font-weight:600}
+#lab{display:flex;align-items:center;gap:8px;flex:none;cursor:pointer;color:var(--dim);font-size:11px;white-space:nowrap}
+#lab img{filter:invert(1);display:block}#lab .naat{height:22px}#lab .pasteur{height:20px}#lab .dot{margin:0 3px}
+@media (max-width:1240px){#lab>span{display:none}}
 #status{margin-left:auto;color:var(--dim);font-variant-numeric:tabular-nums;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #view{grid-area:v;position:relative;min-width:0;min-height:0;cursor:crosshair;touch-action:none;user-select:none}
 #view[data-tool=pan]{cursor:grab}#view[data-tool=zoom]{cursor:zoom-in}#view[data-tool=rot]{cursor:move}#view[data-tool=wl]{cursor:ns-resize}
@@ -67,13 +70,30 @@ body[data-mode=slice] #left,body[data-mode=atlas] #right{background:#171c23;box-
 .lock[inert]{opacity:.35;filter:grayscale(1)}
 body[data-mode=slice] #view{cursor:move}body[data-mode=slice] #view[data-stool=pins]{cursor:crosshair}body[data-mode=slice] #view.onpin{cursor:pointer}body[data-mode=slice] #view[data-stool=premove].onpin{cursor:not-allowed}body[data-mode=slice] #view.onpin.dragging{cursor:grabbing}
 #conflict{margin-top:6px;padding:8px;border:1px solid #ff6b6b;border-radius:4px;background:#2a1517;color:#ffc9c9;font-size:11px}#conflict .btns{margin-top:6px}
+aside h3{margin-top:10px;padding-top:9px;border-top:1px solid var(--line)}
+.stage{margin:3px 0;color:var(--dim)}.stage summary{display:flex;justify-content:space-between;align-items:center;list-style:none;cursor:pointer;user-select:none}.stage summary::-webkit-details-marker{display:none}
+.stage summary>span::before{content:'▸';display:inline-block;width:12px;font-size:10px;transition:transform .1s}.stage[open] summary>span::before{transform:rotate(90deg)}.stage summary:hover>span{color:var(--fg)}
+.stage button{min-width:52px}.stage button:disabled{opacity:.35;cursor:default}.stage i{font-style:normal;color:var(--acc);margin-left:4px}.stage .bm{margin:4px 0 8px 12px}
+.bm .wide{grid-column:1/-1}.bm .wide select{min-width:0;flex:1}
+.bm{display:grid;grid-template-columns:1fr 1fr;gap:4px 10px;margin:4px 0 6px}.bm label{display:flex;justify-content:space-between;align-items:center;gap:4px;color:var(--dim);white-space:nowrap}.bm input{width:48px}
 #kpModel{min-width:0;width:100%}.row label:has(#kpModel){flex:1;min-width:0}
+#hbtns{display:flex;gap:4px;margin-left:6px}#hbtns button{padding:2px 8px;font-size:14px;line-height:1.2}#hbtns button:disabled{opacity:.35;cursor:default}
+.hint{margin-top:14px}
+.sheet-bg{position:fixed;inset:0;z-index:20;display:grid;place-items:center;background:#05070acc}.sheet-bg[hidden]{display:none}
+.sheet{position:relative;background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:14px 20px 16px;width:min(980px,94vw);max-height:90vh;overflow:auto}
+.sheet h2{color:var(--fg);margin:0 0 4px}.sheet .close{position:absolute;top:8px;right:8px;padding:0 9px;font-size:18px}
+#help .cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(270px,1fr));gap:4px 26px}
+#help table{border-collapse:collapse;width:100%;font-size:12px}#help td{padding:3px 0;vertical-align:top;border-bottom:1px solid #1f242b}
+#ack .sheet{width:min(720px,94vw);font-size:12px;line-height:1.55}#ack p{margin:6px 0}#ack a{color:var(--acc)}#ack h3{margin-top:14px}
+#ack ol{margin:4px 0;padding-left:20px}#ack li{margin:3px 0}#ack .who{color:var(--dim)}
+#ack .logos{display:flex;flex-wrap:wrap;align-items:center;gap:22px;margin:12px 0 4px;padding:12px 16px;background:#f4f5f7;border-radius:6px}#ack .logos img{display:block;height:44px}#ack .logos .erc{height:56px}
+#help td:first-child{white-space:nowrap;padding-right:10px;color:var(--dim)}#help code{color:var(--fg)}
 kbd{background:#1d2128;border:1px solid var(--line);border-radius:3px;padding:0 4px;font-size:10px}
 @media (max-width:900px){
   html,body{overflow:auto}
   #app{height:auto;grid-template-columns:minmax(0,1fr) 34px;grid-template-rows:auto 60vh auto auto;grid-template-areas:"h h" "v s" "l l" "r r"}
   #left,#right{border:0;border-top:1px solid var(--line);overflow:visible}
-  #modeSw{position:static;transform:none;margin-left:auto}#status{margin-left:0}
+  #modeSw{position:static;transform:none;margin-left:auto}#status{margin-left:0}header{flex-wrap:wrap}
 }
 </style>
 </head>
@@ -81,8 +101,12 @@ kbd{background:#1d2128;border:1px solid var(--line);border-radius:3px;padding:0 
 <div id="app">
   <header>
     <b>slice2atlas</b>
+    <div id="hbtns"><button id="undo" title="Undo (⌘Z)" disabled>↶</button><button id="redo" title="Redo (⇧⌘Z)" disabled>↷</button><button id="helpBtn" title="Keyboard and trackpad shortcuts (?)">?</button><button id="ackBtn" title="Acknowledgments">ⓘ</button></div>
     <div id="modeSw" title="Toggle which side is movable (Tab)"><button data-mode="slice">◀ Move slice</button><button data-mode="atlas">Move atlas ▶</button></div>
     <span id="status"></span>
+    <div id="lab" title="Acknowledgments">
+      <img src="img/naat.svg" alt="naat" class="naat"><span>Laboratory of NeuroAnatomy - Applied and Theoretical <span class="dot">·</span> Institut Pasteur</span><img src="img/pasteur.svg" alt="Institut Pasteur" class="pasteur">
+    </div>
   </header>
 
   <aside id="left">
@@ -108,7 +132,33 @@ kbd{background:#1d2128;border:1px solid var(--line);border-radius:3px;padding:0 
     <div class="row"><label>Pixel <input type="number" id="sPx" step="any" min="0"> µm</label></div>
     <div class="row"><label>Angle <input type="number" id="sRot" step="any"> °</label></div>
     <div class="btns"><button id="sFlipH">Flip ↔</button><button id="sFlipV">Flip ↕</button><button id="sR90">Rotate 90°</button></div>
-    <h3>Keypoints <span id="kpN"></span></h3>
+    <h3>Automatic alignment</h3>
+    <details class="stage"><summary title="Rotation and translation, from the placement. Click for options"><span>Rigid <i id="bmOk-rigid"></i></span><button data-bm="rigid">Run</button></summary><div class="bm" title="Sizes in reference (atlas) grid pixels of each level">
+      <label class="wide">Similarity <select id="bm-rigid-similarity"><option value="cc2">Squared correlation</option><option value="cc">Correlation</option></select></label>
+      <label title="Block size">Patch <input type="number" id="bm-rigid-patch" value="5" min="2" max="31" step="1"></label>
+      <label title="Search range per iteration">Search ± <input type="number" id="bm-rigid-search" value="3" min="1" max="20" step="1"></label>
+      <label title="Pyramid levels (×2 each)">Levels <input type="number" id="bm-rigid-levels" value="3" min="1" max="6" step="1"></label>
+      <label title="Iterations per level">Iterations <input type="number" id="bm-rigid-iterations" value="10" min="1" max="200" step="1"></label>
+    </div></details>
+    <details class="stage"><summary title="Full affine (adds scaling and shear), from the current rigid or affine result. Click for options"><span>Affine <i id="bmOk-affine"></i></span><button data-bm="affine">Run</button></summary><div class="bm" title="Sizes in reference (atlas) grid pixels of each level">
+      <label class="wide">Similarity <select id="bm-affine-similarity"><option value="cc2">Squared correlation</option><option value="cc">Correlation</option></select></label>
+      <label title="Block size">Patch <input type="number" id="bm-affine-patch" value="5" min="2" max="31" step="1"></label>
+      <label title="Search range per iteration">Search ± <input type="number" id="bm-affine-search" value="3" min="1" max="20" step="1"></label>
+      <label title="Pyramid levels (×2 each)">Levels <input type="number" id="bm-affine-levels" value="3" min="1" max="6" step="1"></label>
+      <label title="Iterations per level">Iterations <input type="number" id="bm-affine-iterations" value="10" min="1" max="200" step="1"></label>
+    </div></details>
+    <details class="stage"><summary title="Diffeomorphic deformation (SVF), on top of the current rigid or affine result. Click for options"><span>Non-linear <i id="bmOk-nonlinear"></i></span><button data-bm="nonlinear">Run</button></summary><div class="bm" title="Sizes in reference (atlas) grid pixels of each level">
+      <label class="wide">Similarity <select id="bm-nonlinear-similarity"><option value="cc2">Squared correlation</option><option value="cc">Correlation</option></select></label>
+      <label title="Block size">Patch <input type="number" id="bm-nonlinear-patch" value="5" min="2" max="31" step="1"></label>
+      <label title="Search range per iteration">Search ± <input type="number" id="bm-nonlinear-search" value="3" min="1" max="20" step="1"></label>
+      <label title="Pyramid levels (×2 each)">Levels <input type="number" id="bm-nonlinear-levels" value="3" min="1" max="6" step="1"></label>
+      <label title="Iterations per level">Iterations <input type="number" id="bm-nonlinear-iterations" value="10" min="1" max="200" step="1"></label>
+      <label title="Gaussian σ interpolating the block matches into a dense update (fluid regularization)">Fluid σ <input type="number" id="bm-nonlinear-fluid_sigma" value="4" min="0.5" step="0.5"></label>
+      <label title="Gaussian σ applied to the velocity field after each update (diffusion regularization)">Diffusion σ <input type="number" id="bm-nonlinear-diffusion_sigma" value="4" min="0" step="0.5"></label>
+    </div></details>
+    <div class="btns"><button id="bmClear" title="Remove the automatic alignment">Clear</button></div>
+    <div class="meta" id="bmInfo"></div>
+    <h3>Keypoint refinement <span id="kpN"></span></h3>
     <div class="row"><label>Model <select id="kpModel"><option value="mls">MLS — local, rigid</option><option value="tps">Thin-plate spline — smooth, global</option></select></label></div>
     <div class="sl" id="kpAlphaRow" title="MLS weight exponent α (weights 1/dist^2α): higher = each keypoint acts more locally"><span>Locality</span><input type="range" id="kpAlpha" min="0.5" max="3" step="0.25" value="1"><span id="kpAlphaV"></span></div>
     <div class="btns"><button data-stool="pins" title="Click on the slice to add a keypoint (k)">Add</button><button data-stool="premove" title="Click a keypoint to remove it (x)">Remove</button><button id="kpReset" title="Move every keypoint back to where it was placed">Undo deform</button><button id="kpClear">Clear</button></div>
@@ -122,15 +172,7 @@ kbd{background:#1d2128;border:1px solid var(--line);border-radius:3px;padding:0 
     <h3>Cursor</h3>
     <div class="mono" id="sInfo"></div>
 
-    <h3>Controls</h3>
-    <div class="help">
-      <kbd>Tab</kbd> switch slice ↔ atlas<br>
-      <b>Slice mode</b>: 2-finger scroll or drag translates · <kbd>⇧</kbd>+scroll / <kbd>⇧</kbd>-drag rotate · <kbd>⌘</kbd>-drag scale<br>
-      <kbd>p</kbd><kbd>o</kbd><kbd>z</kbd> translate / rotate / scale tool · arrows nudge · <kbd>,</kbd><kbd>.</kbd> rotate<br>
-      <b>Add</b> keypoints (<kbd>k</kbd>): click on the slice · drag a keypoint to deform<br><b>Remove</b> (<kbd>x</kbd>): click a keypoint · or <kbd>⌥</kbd>-click / <kbd>⌫</kbd> on hover<br>
-      <kbd>[</kbd><kbd>]</kbd> opacity · <kbd>h</kbd> show/hide<br>
-      drop an image anywhere to load it
-    </div>
+    <div class="help hint">Press <kbd>?</kbd> for all shortcuts</div>
   </aside>
 
   <div id="view">
@@ -185,19 +227,27 @@ kbd{background:#1d2128;border:1px solid var(--line);border-radius:3px;padding:0 
     <label class="ck"><input type="checkbox" id="smooth" checked> trilinear interpolation</label>
     <h3>Cursor</h3>
     <div class="mono" id="info"></div>
-    <h3>Controls</h3>
-    <div class="help">
-      <kbd>Tab</kbd> switch slice ↔ atlas<br>
-      2-finger scroll ↕ slice · ↔ time<br>
-      pinch zoom · <kbd>⌥</kbd>+scroll translate<br>
-      click-drag = drag tool (<kbd>p</kbd> translate <kbd>c</kbd> contrast <kbd>o</kbd> rotate <kbd>z</kbd> zoom)<br>
-      drag + <kbd>⌃</kbd> contrast · <kbd>⌘</kbd> zoom · <kbd>⇧</kbd> rotate · <kbd>⌥</kbd> spin<br>
-      2-finger click-drag contrast · double-click recenter (atlas mode)<br>
-      <kbd>↑</kbd><kbd>↓</kbd> slice · <kbd>←</kbd><kbd>→</kbd> time · <kbd>+</kbd><kbd>−</kbd><kbd>f</kbd> zoom<br>
-      <kbd>1</kbd><kbd>2</kbd><kbd>3</kbd> views · <kbd>r</kbd> reset · <kbd>space</kbd> play · <kbd>i</kbd> interp.
-    </div>
+    <div class="help hint">Press <kbd>?</kbd> for all shortcuts</div>
   </aside>
 </div>
+<div id="help" class="sheet-bg" hidden><div class="sheet"><button id="helpClose" class="close" title="Close (Esc)">×</button><h2>Shortcuts</h2><div class="cols"><section><h3>General</h3><table><tr><td><kbd>Tab</kbd></td><td>switch Move slice ↔ Move atlas</td></tr><tr><td><kbd>⌘</kbd><kbd>Z</kbd> / <kbd>⇧</kbd><kbd>⌘</kbd><kbd>Z</kbd></td><td>undo / redo</td></tr><tr><td><kbd>?</kbd></td><td>show / hide this sheet</td></tr><tr><td>pinch, <kbd>⌘</kbd>+scroll</td><td>zoom at cursor</td></tr><tr><td><kbd>⌥</kbd>+scroll</td><td>translate the view</td></tr><tr><td><kbd>+</kbd><kbd>−</kbd><kbd>f</kbd></td><td>zoom in / out / fit</td></tr><tr><td><kbd>⌃</kbd>-drag, 2-finger click-drag</td><td>contrast</td></tr><tr><td><kbd>h</kbd></td><td>show / hide slice</td></tr><tr><td><kbd>[</kbd><kbd>]</kbd></td><td>slice opacity</td></tr><tr><td><kbd>i</kbd></td><td>trilinear ↔ nearest</td></tr></table></section><section><h3>Move atlas</h3><table><tr><td>2-finger scroll ↕ / ↔</td><td>depth / time</td></tr><tr><td><kbd>↑</kbd><kbd>↓</kbd> (<kbd>⇧</kbd> ×10)</td><td>depth</td></tr><tr><td><kbd>←</kbd><kbd>→</kbd></td><td>time</td></tr><tr><td><kbd>space</kbd></td><td>play</td></tr><tr><td><kbd>1</kbd><kbd>2</kbd><kbd>3</kbd></td><td>axial / coronal / sagittal</td></tr><tr><td><kbd>p</kbd><kbd>c</kbd><kbd>o</kbd><kbd>z</kbd></td><td>drag tool: translate / contrast / rotate / zoom</td></tr><tr><td><kbd>⇧</kbd>-drag / <kbd>⌥</kbd>-drag</td><td>tilt + yaw / spin</td></tr><tr><td><kbd>⌘</kbd>-drag</td><td>zoom</td></tr><tr><td>double-click</td><td>recenter</td></tr><tr><td><kbd>r</kbd></td><td>reset translation, zoom, rotation, contrast</td></tr></table></section><section><h3>Move slice</h3><table><tr><td>2-finger scroll</td><td>translate slice</td></tr><tr><td><kbd>⇧</kbd>+scroll, <kbd>⇧</kbd>-drag</td><td>rotate slice (follows cursor)</td></tr><tr><td><kbd>⌘</kbd>-drag</td><td>scale slice</td></tr><tr><td><kbd>p</kbd><kbd>o</kbd><kbd>z</kbd></td><td>drag tool: translate / rotate / scale</td></tr><tr><td><kbd>←</kbd><kbd>↑</kbd><kbd>↓</kbd><kbd>→</kbd> (<kbd>⇧</kbd> ×10)</td><td>nudge by one screen pixel</td></tr><tr><td><kbd>,</kbd><kbd>.</kbd></td><td>rotate by 0.5°</td></tr><tr><td><kbd>k</kbd></td><td>add keypoints: click on the slice</td></tr><tr><td>drag a keypoint</td><td>deform the slice</td></tr><tr><td><kbd>x</kbd></td><td>remove keypoints: click a keypoint</td></tr><tr><td><kbd>⌥</kbd>-click, hover + <kbd>⌫</kbd></td><td>remove a keypoint</td></tr></table></section></div><p class="help">Drop an image (slice), an annotation <code>.json</code> or a <code>.nii</code> / <code>.nii.gz</code> (atlas) anywhere on the window.</p></div></div>
+<div id="ack" class="sheet-bg" hidden><div class="sheet"><button id="ackClose" class="close" title="Close (Esc)">×</button>
+<h2>Acknowledgments</h2>
+<p>slice2atlas is developed by the <a href="https://research.pasteur.fr/en/team/applied-and-theoretical-neuroanatomy/" target="_blank" rel="noopener">NAAT group</a> (Laboratory of NeuroAnatomy, Applied and Theoretical, Institut Pasteur, Paris) as part of the <a href="https://unfold-lab.github.io" target="_blank" rel="noopener">UNFOLD project</a>, which studies how and why the mammalian cortex folds.</p>
+<div class="logos"><img src="img/naat.svg" alt="NAAT"><img src="img/pasteur.svg" alt="Institut Pasteur"><img src="img/unfold.svg" alt="UNFOLD"><img src="img/erc.png" alt="Funded by the European Union – ERC" class="erc"></div>
+<p class="who">UNFOLD is funded by the European Research Council (<a href="https://cordis.europa.eu/project/id/101118729" target="_blank" rel="noopener">ERC Synergy Grant 101118729</a>). Views and opinions expressed are those of the authors only and do not necessarily reflect those of the European Union or the European Research Council. Neither the European Union nor the granting authority can be held responsible for them.</p>
+<h3>Methods</h3>
+<p>The automatic alignment (rigid, affine and non-linear block matching, diffeomorphic through a stationary velocity field) is inspired by:</p>
+<ol>
+<li>O. Commowick, N. Wiest-Daesslé, S. Prima. Automated diffeomorphic registration of anatomical structures with rigid parts: application to dynamic cervical MRI. <i>MICCAI 2012</i>, LNCS 7511, 163–170. <a href="https://doi.org/10.1007/978-3-642-33418-4_21" target="_blank" rel="noopener">doi:10.1007/978-3-642-33418-4_21</a></li>
+<li>V. Arsigny, O. Commowick, X. Pennec, N. Ayache. A Log-Euclidean framework for statistics on diffeomorphisms. <i>MICCAI 2006</i>, LNCS 4190, 924–931. <a href="https://doi.org/10.1007/11866565_113" target="_blank" rel="noopener">doi:10.1007/11866565_113</a></li>
+</ol>
+<p>Keypoint refinement uses:</p>
+<ol>
+<li>S. Schaefer, T. McPhail, J. Warren. Image deformation using moving least squares. <i>ACM Trans. Graph.</i> 25(3), 2006 (SIGGRAPH). <a href="https://doi.org/10.1145/1141911.1141920" target="_blank" rel="noopener">doi:10.1145/1141911.1141920</a></li>
+<li>F. L. Bookstein. Principal warps: thin-plate splines and the decomposition of deformations. <i>IEEE TPAMI</i> 11(6), 567–585, 1989. <a href="https://doi.org/10.1109/34.24792" target="_blank" rel="noopener">doi:10.1109/34.24792</a></li>
+</ol>
+</div></div>
 <script type="module" src="js/main.js"></script>
 </body>
 </html>
