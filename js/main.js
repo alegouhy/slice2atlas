@@ -23,7 +23,7 @@ const VIEWS = Object.keys(BASES);
 const st = { view: 'axial', tilt: 0, yaw: 0, spin: 0, t: 0, c: [0, 0, 0], zoom: 0.1, win: [0, 1] };
 const W = { az: -40, el: 25 };
 const GN = 128;
-const sl = { name: '', w: 0, h: 0, s: 0.01, x: 0, y: 0, rot: 0, fx: 1, fy: 1, bg: [0, 0, 0], loaded: false, pins: [], model: 'mls', alpha: 1, auto: null, rgb: null, warp: (x, y) => [x, y], grid: new Float32Array((GN + 1) ** 2 * 2) };
+const sl = { name: '', w: 0, h: 0, s: 0.01, x: 0, y: 0, rot: 0, fx: 1, fy: 1, bg: [0, 0, 0], loaded: false, pins: [], model: 'mls', alpha: 1, reach: 10, auto: null, rgb: null, warp: (x, y) => [x, y], grid: new Float32Array((GN + 1) ** 2 * 2) };
 let hoverPin = -1, anno = { saved: null, exists: false, pending: null, ok: true, base: null, conflict: null };
 let ds = null, V = null, frame = null, U, Vv, N, sr = null, playing = null, pending = false, mouse = null, wheelAcc = 0;
 
@@ -162,7 +162,7 @@ function psiAt(a, f, x, y) {
 const psi = (x, y) => psiAt(sl.auto, 'f', x, y);
 const srcOf = q => invert(sl.warp, q);
 function updateWarp() {
-  sl.warp = fitWarp(sl.pins.map(p => p.s), sl.pins.map(p => p.t), sl.model, sl.alpha, sl.w, sl.h, sl.pins.map(matOf));
+  sl.warp = fitWarp(sl.pins.map(p => p.s), sl.pins.map(p => p.t), sl.model, sl.alpha, sl.w, sl.h, sl.pins.map(matOf), sl.reach / 100 * Math.max(sl.w, sl.h));
   warpGrid((x, y) => sl.warp(...psi(x, y)), sl.w, sl.h, GN, sl.grid);
   gl.sliceWarp(sl.grid);
   $('kpN').textContent = sl.pins.length ? `${sl.pins.length}` : '';
@@ -227,6 +227,7 @@ function snapshot() {
     atlas: { dataset: $('dataset').value || V.meta.name, t: st.t, time: V.meta.times[st.t], tunit: V.meta.tunit, view: st.view, tilt: st.tilt, yaw: st.yaw, spin: st.spin, center: rv(st.c), u: rv(U), v: rv(Vv), normal: rv(N) },
     placement: { x: r4(sl.x), y: r4(sl.y), rot: r4(sl.rot), pixel_um: r4(sl.s * 1000), flip: [sl.fx, sl.fy] },
     deformation: { tps: 'tps', mls: 'mls-rigid' }[sl.model] || sl.model, ...(sl.model !== 'tps' ? { [`${sl.model}_alpha`]: sl.alpha } : {}),
+    ...(/^poly/.test(sl.model) && sl.reach ? { [`${sl.model}_reach`]: sl.reach } : {}),
     keypoints: sl.pins.map(p => ({ source: rv(p.s), target: rv(p.t), world: world(p.t), ...(p.r ? { rotation: r4(p.r * 180 / Math.PI) } : {}), ...(p.m ? { matrix: rv(p.m) } : {}) })),
     ...(sl.auto ? { auto: sl.auto.json } : {}),
   };
@@ -239,7 +240,7 @@ function restore(a) {
   st.c = A.center.slice();
   Object.assign(sl, { x: P.x, y: P.y, rot: P.rot, s: P.pixel_um / 1000, fx: P.flip[0], fy: P.flip[1] });
   sl.pins = a.keypoints.map(k => ({ s: k.source.slice(), t: k.target.slice(), r: (k.rotation || 0) * Math.PI / 180, m: k.matrix?.slice() }));
-  sl.model = ['tps', 'polyrigid', 'polyaffine'].includes(a.deformation) ? a.deformation : 'mls'; sl.alpha = a[`${sl.model}_alpha`] ?? 1; syncModel();
+  sl.model = ['tps', 'polyrigid', 'polyaffine'].includes(a.deformation) ? a.deformation : 'mls'; sl.alpha = a[`${sl.model}_alpha`] ?? 1; sl.reach = /^poly/.test(sl.model) ? a[`${sl.model}_reach`] ?? 0 : 10; syncModel();
   bmStop(); gsStop(); sl.auto = a.auto ? keepAuto(makeAuto(a.auto)) : null;
   anno.pending = null;
   setTime(A.t);
@@ -248,6 +249,8 @@ function restore(a) {
 function syncModel() {
   $('kpModel').value = sl.model; $('kpAlpha').value = sl.alpha; setNum('kpAlphaV', sl.alpha);
   $('kpAlphaRow').style.display = sl.model !== 'tps' ? '' : 'none';
+  $('kpReach').value = sl.reach || 105; setNum('kpReachV', sl.reach ? `${sl.reach}%` : 'off');
+  $('kpReachRow').style.display = /^poly/.test(sl.model) ? '' : 'none';
 }
 function setSaveMsg(t) { $('saveMsg').textContent = t; }
 // each save names the version it was based on; the server refuses (409) if the file changed since
@@ -348,7 +351,7 @@ const hist = { list: [], i: -1, timer: 0, restoring: false };
 function alignState() {
   return JSON.stringify({
     view: st.view, tilt: st.tilt, yaw: st.yaw, spin: st.spin, depth: Math.round(depth() * 1e6) / 1e6, t: st.t,
-    sl: sl.loaded ? { x: sl.x, y: sl.y, rot: sl.rot, s: sl.s, fx: sl.fx, fy: sl.fy, model: sl.model, alpha: sl.alpha, pins: sl.pins, auto: sl.auto?.id ?? 0 } : null,
+    sl: sl.loaded ? { x: sl.x, y: sl.y, rot: sl.rot, s: sl.s, fx: sl.fx, fy: sl.fy, model: sl.model, alpha: sl.alpha, reach: sl.reach, pins: sl.pins, auto: sl.auto?.id ?? 0 } : null,
   });
 }
 function checkpoint() {
@@ -845,6 +848,7 @@ numBox('sliceN', x => { if (!V) return; setDepth(sr.lo + clamp(Math.round(x), 0,
 numBox('ageV', x => { if (!V) return; const T = V.meta.times; setTime(T.reduce((b, a, i) => (Math.abs(a - x) < Math.abs(T[b] - x) ? i : b), 0)); }, sync);
 for (const id of ['sOp', 'sTol']) numBox(id + 'V', x => { $(id).value = x; draw(); }, syncSlice);
 numBox('kpAlphaV', x => { sl.alpha = clamp(+x.toFixed(2), 0.5, 3); updateWarp(); }, syncModel);
+numBox('kpReachV', x => { sl.reach = x > 0 && x <= 100 ? Math.max(5, +x.toFixed(1)) : 0; updateWarp(); }, syncModel);
 $('time').oninput = e => setTime(+e.target.value);
 $('play').onclick = () => V && play();
 $('auto').onclick = () => { if (!V) return; autoWin(); sync(); draw(); };
@@ -885,6 +889,7 @@ $('gsRefine').onclick = () => gsRun('refine');
 $('bmClear').onclick = () => { bmStop(); for (const p of sl.pins) p.s = psiAt(sl.auto, 'b', ...p.s); sl.auto = null; $('bmInfo').textContent = ''; updateWarp(); checkpoint(); };
 $('kpModel').onchange = e => { sl.model = e.target.value; syncModel(); updateWarp(); };
 $('kpAlpha').oninput = e => { sl.alpha = +e.target.value; syncModel(); updateWarp(); };
+$('kpReach').oninput = e => { sl.reach = +e.target.value % 105; syncModel(); updateWarp(); };
 syncModel();
 $('cfTheirs').onclick = () => resolveConflict(false);
 $('cfMine').onclick = () => resolveConflict(true);

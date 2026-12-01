@@ -2,9 +2,9 @@
 // tps: thin-plate spline (1 point: translation, 2: similarity); smooth, global; adding a keypoint on the current warp leaves it unchanged
 // mls: moving-least-squares rigid (Schaefer et al. 2006), weights 1/dist^(2·alpha); local, as-rigid-as-possible
 // polyrigid, polyaffine: log-Euclidean polyaffine (Arsigny et al. 2009), one rigid / affine transform per keypoint (its translation and
-// a 2×2 matrix M), fused with weights 1/dist^(2·alpha); invertible
-export function fitWarp(P, Q, model = 'mls', alpha = 1, w = 1, h = 1, M = []) {
-  return model === 'tps' ? tps(P, Q) : /^poly/.test(model) ? poly(P, Q, M, alpha, w, h) : mls(P, Q, alpha);
+// a 2×2 matrix M), fused with weights 1/dist^(2·alpha), and with the identity (background) with the constant weight 1/R^(2·alpha) if R > 0; invertible
+export function fitWarp(P, Q, model = 'mls', alpha = 1, w = 1, h = 1, M = [], R = 0) {
+  return model === 'tps' ? tps(P, Q) : /^poly/.test(model) ? poly(P, Q, M, alpha, w, h, R) : mls(P, Q, alpha);
 }
 // M has a usable log: no reflection, not (close to) a half turn
 export const loggable = ([a, b, c, d]) => { const D = a * d - b * c; return D > 1e-3 && (a + d) / (2 * Math.sqrt(D)) > -0.999; };
@@ -43,10 +43,10 @@ function alog([a, b, c, d], t) {
   const e = V[0] * V[3] - V[1] * V[2];
   return [X, [(V[3] * t[0] - V[2] * t[1]) / e, (V[0] * t[1] - V[1] * t[0]) / e]];
 }
-// T_i: x ↦ M_i (x − P_i) + Q_i; v(x) = Σ w_i(x) log(T_i) x̃ (w_i ∝ 1/dist^(2·alpha), normalized), φ = exp(v): flow of v over unit time
+// T_i: x ↦ M_i (x − P_i) + Q_i; v(x) = Σ w_i(x) log(T_i) x̃ (w_i ∝ 1/dist^(2·alpha), normalized with the background weight), φ = exp(v): flow of v over unit time
 // (RK4, steps doubled until it is accurate over the image); the translations of the T_i are corrected until φ(P_i) = Q_i
-function poly(P, Q, M, alpha, W, H) {
-  const n = P.length;
+function poly(P, Q, M, alpha, W, H, R) {
+  const n = P.length, w0 = R > 0 ? R ** (-2 * alpha) : 0;
   if (!n) return (x, y) => [x, y];
   M = P.map((_, i) => (M[i] && loggable(M[i]) ? M[i] : [1, 0, 0, 1]));
   const X = M.map(m => alog(m, [0, 0])[0]), L = new Float64Array(6 * n), wt = new Float64Array(n), o = [0, 0];
@@ -54,7 +54,7 @@ function poly(P, Q, M, alpha, W, H) {
   const set = c => c.forEach((q, i) => { const [x, y] = P[i], Z = X[i], u = alog(M[i], [q[0] - x, q[1] - y])[1]; L.set([...Z, u[0] - Z[0] * x - Z[2] * y, u[1] - Z[1] * x - Z[3] * y], 6 * i); });
   const k4 = 4 * alpha, quart = Number.isInteger(k4);  // ** is slow, the slider moves by 0.25
   const weights = (x, y) => {
-    let s = 0;
+    let s = w0;
     for (let i = 0; i < n; i++) {
       const dx = x - P[i][0], dy = y - P[i][1], r = dx * dx + dy * dy;
       if (r < 1e-12) { wt.fill(0); wt[i] = 1; return 1; }

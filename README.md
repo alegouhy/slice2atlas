@@ -53,6 +53,8 @@ In slice mode: two-finger scroll or drag translates the slice, ⇧-drag (or the 
 - **Polyrigid**: Log-Euclidean polyrigid (Arsigny et al. 2009). Each keypoint carries a rigid transform T<sub>i</sub>: its translation (drag the keypoint) and a rotation (drag its handle). They are fused in the log domain, v(x) = Σ w<sub>i</sub>(x) log(T<sub>i</sub>) x̃ with normalized weights 1/dist^(2α), and the warp is exp(v), the flow of v over unit time (RK4), so it is invertible; the translations are then corrected so the keypoints are matched. *Locality* sets α. Without rotations it is a polytranslation.
 - **Polyaffine**: the same with an affine transform per keypoint. Each keypoint has two handles, the images of the image x (orange) and y (blue) axes: pull one to scale along it (×0.4 to ×3), swing it to rotate that axis (both the same way: rotation, only one: shear). While dragging, the dotted line is the undeformed axis and the label gives its scale and angle. Moves that would flip or flatten the frame are ignored. Until its handles are moved, a keypoint keeps its polyrigid rotation.
 
+For polyrigid and polyaffine, *Reach* R (% of the longest side of the image, 10% by default, off in polyrigid and polyaffine annotations saved without it) adds the identity as a background with the constant weight w<sub>0</sub> = 1/R<sup>2α</sup>: v(x) = Σ w<sub>i</sub>(x) log(T<sub>i</sub>) x̃ / (w<sub>0</sub> + Σ w<sub>i</sub>(x)). Far from the keypoints, v decreases as 1/dist^(2α) for translations and 1/dist^(2α−1) with rotations or scalings, so in general it only vanishes for α > 0.5. Keypoints are still matched and the warp is still invertible.
+
 ## Automatic tools
 
 ### Slice search
@@ -93,7 +95,7 @@ With `serve.py`, work autosaves to `annotations/<slice>.json` and is restored wh
 
 - `atlas`: time point and cutting plane (centre, `u`, `v`, `normal`, in mm)
 - `placement`: slice position, angle, µm per pixel, flips
-- `deformation`: `mls-rigid` (with `mls_alpha`), `tps`, `polyrigid` (with `polyrigid_alpha`) or `polyaffine` (with `polyaffine_alpha`)
+- `deformation`: `mls-rigid` (with `mls_alpha`), `tps`, `polyrigid` (with `polyrigid_alpha`) or `polyaffine` (with `polyaffine_alpha`); `polyrigid_reach` / `polyaffine_reach`: *Reach* in % of the longest side of the image, omitted when off
 - `keypoints`: `source` (pixel of the aligned slice where placed), `target` (pixel after dragging), `world` (atlas mm), `rotation` (polyrigid handle, degrees in image pixel axes, y down; omitted when 0), `matrix` (polyaffine handles, 2×2 in image pixel axes, column-major; when omitted, polyaffine uses `rotation`). Without automatic alignment, the aligned slice is the image itself
 - `auto` (after an automatic alignment): `stages` (each with its parameters), `grid` (origin, spacing in mm and size, in the plane at run time), `placement` (A0: 2×3 affine from image px to that plane, column-major), `affine` (T, 2×3 in that plane, mm) and `velocity` (SVF v, mm, interleaved x y, row-major, `null` without a non-linear stage). An image px p maps to the aligned slice px A0⁻¹ ∘ exp(−v) ∘ T⁻¹ ∘ A0 (p); keypoints and the current placement apply after
 
