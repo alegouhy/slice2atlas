@@ -218,13 +218,14 @@ function syncSlice() {
 // annotation file: atlas plane + slice placement + keypoints (image px and atlas mm)
 const annoPath = () => `annotations/${sl.name.replace(/\.[^.]+$/, '')}.json`;
 const r4 = x => Math.round(x * 1e4) / 1e4, rv = a => a.map(r4);
+const atlasName = () => $('dataset').value || V.meta.name;
 function snapshot() {
   const o = add(V.vc, N, depth());
   const world = p => { const [x, y] = place(p); return rv(add(add(o, U, x), Vv, y)); };
   return {
     version: 1,
     slice: { name: sl.name, width: sl.w, height: sl.h },
-    atlas: { dataset: $('dataset').value || V.meta.name, t: st.t, time: V.meta.times[st.t], tunit: V.meta.tunit, view: st.view, tilt: st.tilt, yaw: st.yaw, spin: st.spin, center: rv(st.c), u: rv(U), v: rv(Vv), normal: rv(N) },
+    atlas: { dataset: atlasName(), t: st.t, time: V.meta.times[st.t], tunit: V.meta.tunit, view: st.view, tilt: st.tilt, yaw: st.yaw, spin: st.spin, center: rv(st.c), origin: rv(o), u: rv(U), v: rv(Vv), normal: rv(N) },
     placement: { x: r4(sl.x), y: r4(sl.y), rot: r4(sl.rot), pixel_um: r4(sl.s * 1000), flip: [sl.fx, sl.fy] },
     deformation: { tps: 'tps', mls: 'mls-rigid' }[sl.model] || sl.model, ...(sl.model !== 'tps' ? { [`${sl.model}_alpha`]: sl.alpha } : {}),
     ...(/^poly/.test(sl.model) && sl.reach ? { [`${sl.model}_reach`]: sl.reach } : {}),
@@ -316,8 +317,13 @@ function exportAnno() {
 async function importAnno(file) {
   try {
     const a = JSON.parse(await file.text());
-    if (!a.keypoints || !a.placement) throw Error('not an annotation file');
-    if (sl.loaded && a.slice?.name && a.slice.name !== sl.name) setSaveMsg(`note: made for ${a.slice.name}`);
+    if (!a.keypoints || !a.placement || !a.atlas) throw Error('not an annotation file');
+    if (!V || !sl.loaded) throw Error('open the atlas and the slice first');
+    const A = a.atlas, S = a.slice || {}, diff = [
+      ['atlas', A.dataset, atlasName()], ['time point', A.time, V.meta.times[A.t] ?? 'none'],
+      ['slice', S.name, sl.name], ['image size', S.width && `${S.width}×${S.height}`, `${sl.w}×${sl.h}`],
+    ].filter(([, x, y]) => x != null && x !== y);
+    if (diff.length && !confirm(`This annotation was made for something else:\n${diff.map(([k, x, y]) => `${k}: ${x} (here: ${y})`).join('\n')}\n\nImport anyway?`)) return setSaveMsg('import cancelled');
     restore(a);
   } catch (e) { setSaveMsg(`import failed: ${e.message}`); }
 }
@@ -504,7 +510,7 @@ function bmButtons(run = bm.run) {
     b.textContent = run === k ? 'Stop' : 'Run'; b.classList.toggle('on', run === k); b.disabled = !!gs.pool || (!!run && run !== k);
     $(`bmOk-${k}`).textContent = done.has(STAGES[k]) ? '✓' : '';
   });
-  $('bmClear').disabled = !!run || !!gs.pool;
+  $('bmClear').disabled = $('annoExport').disabled = !!run || !!gs.pool;
   for (const [id, k] of [['gsFind', 'find'], ['gsRefine', 'refine']]) { const b = $(id); b.textContent = gs.run === k ? 'Stop' : 'Run'; b.classList.toggle('on', gs.run === k); b.disabled = !!run || (!!gs.run && gs.run !== k); }
 }
 // stopping keeps the latest estimate

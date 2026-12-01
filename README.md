@@ -93,8 +93,8 @@ A level ends after *Iterations* or when the correction falls below 0.02 px. The 
 
 With `serve.py`, work autosaves to `annotations/<slice>.json` and is restored when the slice is reopened. A save made from a stale tab is refused and the panel asks which version to keep. The file contains:
 
-- `atlas`: time point and cutting plane (centre, `u`, `v`, `normal`, in mm)
-- `placement`: slice position, angle, µm per pixel, flips
+- `atlas`: time point and cutting plane, in mm: `origin` (centre of the atlas volume projected onto the plane), `u`, `v`, `normal`, and `center` (centre of the view, not used by the placement). A point (X, Y) of the plane is at `origin` + X `u` + Y `v`
+- `placement`: position of the image centre in the plane (`x`, `y`, mm), angle (`rot`, degrees, counter-clockwise), µm per pixel, flips. A pixel p of the w×h image, after the alignment and keypoints, is at (X, Y) = (x, y) + R<sub>rot</sub> · s · (flip<sub>0</sub> (p<sub>x</sub> − w/2), −flip<sub>1</sub> (p<sub>y</sub> − h/2)), with s in mm per pixel
 - `deformation`: `mls-rigid` (with `mls_alpha`), `tps`, `polyrigid` (with `polyrigid_alpha`) or `polyaffine` (with `polyaffine_alpha`); `polyrigid_reach` / `polyaffine_reach`: *Reach* in % of the longest side of the image, omitted when off
 - `keypoints`: `source` (pixel of the aligned slice where placed), `target` (pixel after dragging), `world` (atlas mm), `rotation` (polyrigid handle, degrees in image pixel axes, y down; omitted when 0), `matrix` (polyaffine handles, 2×2 in image pixel axes, column-major; when omitted, polyaffine uses `rotation`). Without automatic alignment, the aligned slice is the image itself
 - `auto` (after an automatic alignment): `stages` (each with its parameters), `grid` (origin, spacing in mm and size, in the plane at run time), `placement` (A0: 2×3 affine from image px to that plane, column-major), `affine` (T, 2×3 in that plane, mm) and `velocity` (SVF v, mm, interleaved x y, row-major, `null` without a non-linear stage). An image px p maps to the aligned slice px A0⁻¹ ∘ exp(−v) ∘ T⁻¹ ∘ A0 (p); keypoints and the current placement apply after
