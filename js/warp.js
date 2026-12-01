@@ -1,12 +1,13 @@
 // keypoint warps P -> Q (pixel coords)
 // tps: thin-plate spline (1 point: translation, 2: similarity); smooth, global; adding a keypoint on the current warp leaves it unchanged
 // mls: moving-least-squares rigid (Schaefer et al. 2006), weights 1/dist^(2·alpha); local, as-rigid-as-possible
-// polyrigid: log-Euclidean polyrigid (Arsigny et al. 2009), one rigid transform per keypoint (its translation, rotation A in radians),
-// fused with weights 1/dist^(2·alpha); invertible
-import { bil, expv } from './svf.js';
-export function fitWarp(P, Q, model = 'mls', alpha = 1, w = 1, h = 1, A = []) {
-  return model === 'tps' ? tps(P, Q) : model === 'polyrigid' ? polyrigid(P, Q, A, alpha, w, h) : mls(P, Q, alpha);
+// polyrigid, polyaffine: log-Euclidean polyaffine (Arsigny et al. 2009), one rigid / affine transform per keypoint (its translation and
+// a 2×2 matrix M), fused with weights 1/dist^(2·alpha); invertible
+export function fitWarp(P, Q, model = 'mls', alpha = 1, w = 1, h = 1, M = []) {
+  return model === 'tps' ? tps(P, Q) : /^poly/.test(model) ? poly(P, Q, M, alpha, w, h) : mls(P, Q, alpha);
 }
+// M has a usable log: no reflection, not (close to) a half turn
+export const loggable = ([a, b, c, d]) => { const D = a * d - b * c; return D > 1e-3 && (a + d) / (2 * Math.sqrt(D)) > -0.999; };
 
 function mls(P, Q, alpha) {
   const n = P.length, w = new Float64Array(n);
@@ -42,51 +43,64 @@ function alog([a, b, c, d], t) {
   const e = V[0] * V[3] - V[1] * V[2];
   return [X, [(V[3] * t[0] - V[2] * t[1]) / e, (V[0] * t[1] - V[1] * t[0]) / e]];
 }
-// T_i: x ↦ R(A_i)(x − P_i) + Q_i; v(x) = Σ w_i(x) log(T_i) x̃ (w_i ∝ 1/dist^(2·alpha), normalized), φ = exp(v) on a grid over the
-// image and keypoints; the translations of the T_i are then corrected until φ(P_i) = Q_i
-function polyrigid(P, Q, A, alpha, W, H) {
+// T_i: x ↦ M_i (x − P_i) + Q_i; v(x) = Σ w_i(x) log(T_i) x̃ (w_i ∝ 1/dist^(2·alpha), normalized), φ = exp(v): flow of v over unit time
+// (RK4, steps doubled until it is accurate over the image); the translations of the T_i are corrected until φ(P_i) = Q_i
+function poly(P, Q, M, alpha, W, H) {
   const n = P.length;
   if (!n) return (x, y) => [x, y];
-  let x0 = 0, y0 = 0, x1 = W, y1 = H;
-  for (const p of [...P, ...Q]) { x0 = Math.min(x0, p[0]); y0 = Math.min(y0, p[1]); x1 = Math.max(x1, p[0]); y1 = Math.max(y1, p[1]); }
-  const m = Math.max(x1 - x0, y1 - y0) / 10, h = 12 * m / 128;
-  x0 -= m; y0 -= m;
-  const nx = Math.ceil((x1 + m - x0) / h) + 1, ny = Math.ceil((y1 + m - y0) / h) + 1, N = nx * ny;
-  const M = P.map((_, i) => { const a = Math.max(-3.1, Math.min(3.1, A[i] || 0)); return [Math.cos(a), Math.sin(a), -Math.sin(a), Math.cos(a)]; });
-  const w = new Float32Array(N * n), d = new Float64Array(n);
-  for (let j = 0, k = 0; j < ny; j++) for (let i = 0; i < nx; i++, k++) {
-    const x = x0 + i * h, y = y0 + j * h;
-    let s = 0, hit = -1;
-    for (let q = 0; q < n; q++) { const r = (x - P[q][0]) ** 2 + (y - P[q][1]) ** 2; if (r < 1e-12) hit = q; s += d[q] = r ** -alpha; }
-    for (let q = 0; q < n; q++) w[k * n + q] = hit < 0 ? d[q] / s : +(q === hit);
-  }
-  // translation correction, quasi-Newton: ∂φ(P_i)/∂c_j ≈ weight of j averaged along the path P_i → Q_i
-  const wAt = (x, y) => { const r = P.map(p => (x - p[0]) ** 2 + (y - p[1]) ** 2), z = r.findIndex(q => q < 1e-12); if (z >= 0) return r.map((_, q) => +(q === z)); const t = r.map(q => q ** -alpha), s = t.reduce((a, b) => a + b); return t.map(q => q / s); };
-  const J = P.map((p, i) => { const o = new Float64Array(n); for (let k = 0; k < 8; k++) wAt(p[0] + (Q[i][0] - p[0]) * k / 8, p[1] + (Q[i][1] - p[1]) * k / 8).forEach((x, j) => (o[j] += x / 8)); return o; });
-  const c = Q.map(q => [...q]), v = new Float32Array(N * 2), X = M.map(R => alog(R, [0, 0])[0]), base = new Float32Array(N * 2);
-  for (let j = 0, k = 0; j < ny; j++) for (let i = 0; i < nx; i++, k++) {
-    const x = x0 + i * h, y = y0 + j * h;
-    let a = 0, b = 0;
-    for (let q = 0; q < n; q++) { const wq = w[k * n + q], Z = X[q]; a += wq * (Z[0] * x + Z[2] * y); b += wq * (Z[1] * x + Z[3] * y); }
-    base[2 * k] = a / h; base[2 * k + 1] = b / h;
-  }
-  let u, best = null, be = Infinity;
-  const at = (x, y, f = u) => { const e = bil(f, nx, ny, (x - x0) / h, (y - y0) / h); return [x + e[0] * h, y + e[1] * h]; };
-  for (let it = 0; it < 12; it++) {
-    const T = M.flatMap((R, i) => alog(R, [c[i][0] - R[0] * P[i][0] - R[2] * P[i][1], c[i][1] - R[1] * P[i][0] - R[3] * P[i][1]])[1].map(t => t / h));
-    for (let k = 0; k < N; k++) {
-      let a = base[2 * k], b = base[2 * k + 1];
-      for (let q = 0, o = k * n; q < n; q++) { a += w[o + q] * T[2 * q]; b += w[o + q] * T[2 * q + 1]; }
-      v[2 * k] = a; v[2 * k + 1] = b;
+  M = P.map((_, i) => (M[i] && loggable(M[i]) ? M[i] : [1, 0, 0, 1]));
+  const X = M.map(m => alog(m, [0, 0])[0]), L = new Float64Array(6 * n), wt = new Float64Array(n), o = [0, 0];
+  // log(T_i) x̃ = X_i (x − P_i) + u_i, stored as X_i x + t_i
+  const set = c => c.forEach((q, i) => { const [x, y] = P[i], Z = X[i], u = alog(M[i], [q[0] - x, q[1] - y])[1]; L.set([...Z, u[0] - Z[0] * x - Z[2] * y, u[1] - Z[1] * x - Z[3] * y], 6 * i); });
+  const k4 = 4 * alpha, quart = Number.isInteger(k4);  // ** is slow, the slider moves by 0.25
+  const weights = (x, y) => {
+    let s = 0;
+    for (let i = 0; i < n; i++) {
+      const dx = x - P[i][0], dy = y - P[i][1], r = dx * dx + dy * dy;
+      if (r < 1e-12) { wt.fill(0); wt[i] = 1; return 1; }
+      let z = 1 / r;
+      if (!quart) z **= alpha;
+      else if (k4 !== 4) { const q = Math.sqrt(Math.sqrt(z)); z = q; for (let k = 1; k < k4; k++) z *= q; }
+      s += wt[i] = z;
     }
-    u = expv(v, nx, ny);
-    const E = P.map((p, i) => { const q = at(p[0], p[1]); return [Q[i][0] - q[0], Q[i][1] - q[1]]; }), e = Math.max(...E.map(q => Math.hypot(...q)));
-    if (e < be) { be = e; best = u; }
-    if (e < 0.05 || e > 4 * be) break;
-    const d = solve(J.map(r => Float64Array.from(r)), E.map(q => [...q])) || E;
-    d.forEach((q, i) => { c[i][0] += q[0]; c[i][1] += q[1]; });
+    return s;
+  };
+  const vel = (x, y) => {
+    const s = weights(x, y);
+    let a = 0, b = 0;
+    for (let i = 0, k = 0; i < n; i++, k += 6) { a += wt[i] * (L[k] * x + L[k + 2] * y + L[k + 4]); b += wt[i] * (L[k + 1] * x + L[k + 3] * y + L[k + 5]); }
+    o[0] = a / s; o[1] = b / s;
+  };
+  const flow = (x, y, S, dir = 1) => {
+    const h = dir / S;
+    for (let k = 0; k < S; k++) {
+      vel(x, y); const a = o[0], b = o[1];
+      vel(x + h / 2 * a, y + h / 2 * b); const c = o[0], d = o[1];
+      vel(x + h / 2 * c, y + h / 2 * d); const e = o[0], f = o[1];
+      vel(x + h * e, y + h * f);
+      x += h / 6 * (a + 2 * c + 2 * e + o[0]); y += h / 6 * (b + 2 * d + 2 * f + o[1]);
+    }
+    return [x, y];
+  };
+  // quasi-Newton: ∂φ(P_i)/∂c_j ≈ weight of j averaged along the path P_i → Q_i; the step is halved when the error grows
+  const J = P.map((p, i) => { const r = new Float64Array(n); for (let k = 0; k < 8; k++) { const s = weights(p[0] + (Q[i][0] - p[0]) * k / 8, p[1] + (Q[i][1] - p[1]) * k / 8); wt.forEach((x, j) => (r[j] += x / s / 8)); } return r; });
+  const err = S => { const E = P.map((p, i) => { const q = flow(...p, S); return [Q[i][0] - q[0], Q[i][1] - q[1]]; }); return [E, Math.max(...E.map(e => Math.hypot(...e)))]; };
+  const pts = [...P];
+  for (let j = 0; j <= 8; j++) for (let i = 0; i <= 8; i++) pts.push([i * W / 8, j * H / 8]);
+  let c = Q.map(q => [...q]), S = 4;
+  set(c);
+  for (; ; S *= 2) {
+    let [E, e] = err(S), g = 1;
+    for (let it = 0; it < 30 && !(e < 0.01) && g > 0.05; it++) {
+      const d = solve(J.map(r => r.slice()), E.map(q => [...q])) || E, c1 = c.map((q, i) => [q[0] + g * d[i][0], q[1] + g * d[i][1]]);
+      set(c1);
+      const [E1, e1] = err(S);
+      if (e1 < e) { c = c1; E = E1; e = e1; g = Math.min(1, 2 * g); } else g /= 2;
+    }
+    set(c);
+    if (S >= 32 || pts.every(p => { const a = flow(...p, S), b = flow(...p, 2 * S); return Math.hypot(a[0] - b[0], a[1] - b[1]) < 0.05; })) break;
   }
-  return (x, y) => at(x, y, best);
+  return Object.assign((x, y) => flow(x, y, S), { inv: (x, y) => flow(x, y, S, -1) });
 }
 
 const kern = r2 => (r2 > 0 ? 0.5 * r2 * Math.log(r2) : 0);
@@ -148,8 +162,8 @@ function tps(P, Q) {
   };
 }
 
-// solve f(s) = t by Newton iteration (numeric Jacobian)
-export function invert(f, t, s = t.slice()) {
+// solve f(s) = t by Newton iteration (numeric Jacobian), from the approximate inverse if there is one
+export function invert(f, t, s = f.inv ? f.inv(...t) : t.slice()) {
   for (let k = 0; k < 40; k++) {
     const v = f(s[0], s[1]), ex = t[0] - v[0], ey = t[1] - v[1];
     if (ex * ex + ey * ey < 1e-12) break;

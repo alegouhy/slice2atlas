@@ -162,7 +162,7 @@ kbd{background:#1d2128;border:1px solid var(--line);border-radius:3px;padding:0 
     <div class="btns"><button id="bmClear" title="Remove the automatic alignment">Clear</button></div>
     <div class="meta" id="bmInfo"></div>
     <h3>Keypoint refinement <span id="kpN"></span></h3>
-    <div class="row"><label>Model <select id="kpModel"><option value="mls">MLS — local, rigid</option><option value="tps">Thin-plate spline — smooth, global</option><option value="polyrigid">Polyrigid — rotation handles, invertible</option></select></label></div>
+    <div class="row"><label>Model <select id="kpModel"><option value="mls">MLS — local, rigid</option><option value="tps">Thin-plate spline — smooth, global</option><option value="polyrigid">Polyrigid — rotation handles, invertible</option><option value="polyaffine">Polyaffine — scaling handles, invertible</option></select></label></div>
     <div class="sl" id="kpAlphaRow" title="Weight exponent α (weights 1/dist^2α): higher = each keypoint acts more locally"><span>Locality</span><input type="range" id="kpAlpha" min="0.5" max="3" step="0.25" value="1"><span id="kpAlphaV"></span></div>
     <div class="btns"><button data-stool="pins" title="Click on the slice to add a keypoint (k)">Add</button><button data-stool="premove" title="Click a keypoint to remove it (x)">Remove</button><button id="kpReset" title="Move every keypoint back to where it was placed">Undo deform</button><button id="kpClear">Clear</button></div>
     </div>
