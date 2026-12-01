@@ -270,7 +270,7 @@ async function autosave() {
     setSaveMsg(`saved ${new Date().toLocaleTimeString()} → ${annoPath()}`);
   } catch (e) {
     anno.ok = false;
-    setSaveMsg('autosave needs tools/serve.py — use Export');
+    setSaveMsg('use Export to save');
   } finally { saving = false; }
 }
 function showConflict(theirs) {
