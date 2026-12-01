@@ -5,6 +5,7 @@ import { SurfaceView, loadSurface } from './surface.js';
 import { fitWarp, invert, loggable, warpGrid } from './warp.js';
 import { bil, expv, amul, ainv, aapply } from './svf.js';
 import { shrink, prepare, refine, pool } from './guess.js';
+import { hit } from './stats.js';
 import { dot, add, sub, scale, cross, norm, rot, aff, lin, affInv } from './vec.js';
 
 const $ = id => document.getElementById(id);
@@ -310,6 +311,7 @@ async function loadAnno() {
 }
 function exportAnno() {
   if (!sl.loaded || !V) return;
+  hit('export');
   const a = document.createElement('a');
   a.href = URL.createObjectURL(new Blob([JSON.stringify(snapshot(), null, 1)], { type: 'application/json' }));
   a.download = annoPath().split('/').pop();
@@ -344,6 +346,7 @@ async function loadSlice(blob, name) {
     updateWarp();
     $('sMeta').textContent = `${name} — ${im.w}×${im.h} px`;
     $('status').textContent = '';
+    if (blob instanceof File) hit('open-slice');
     if (V) fitSlice(); else syncSlice();
     await loadAnno();
     resetHistory();
@@ -490,7 +493,7 @@ function bmRun(stage) {
   // keypoints stay on the same tissue (targets stay put)
   const src = new WeakMap(sl.pins.map(p => [p, psiAt(prev, 'b', ...p.s)]));
   const w = bm.worker = new Worker(new URL('./bm-worker.js', import.meta.url), { type: 'module' });
-  bm.run = stage; bmButtons();
+  bm.run = stage; bmButtons(); hit(`align-${stage}`);
   $('bmInfo').textContent = `${inp.nx}×${inp.ny} reference grid, ${+(h * 1000).toPrecision(3)} µm${inp.preview ? ' (atlas preview)' : ''}…`;
   w.onmessage = ({ data: m }) => {
     if (m.error) { bmStop(); $('bmInfo').textContent = `failed: ${m.error}`; return; }
@@ -564,7 +567,7 @@ async function gsRun(mode) {
   const t = st.t, info = x => ($('gsInfo').textContent = x), age = `${V.meta.times[t]} ${V.meta.tunit}`.trim();
   try {
     const L = gsLevel(GS[mode]), P = gs.pool = pool({ vol: L.vol, s: L.s }), live = () => gs.pool === P;
-    gs.run = mode; bmButtons();
+    gs.run = mode; bmButtons(); hit(mode === 'find' ? 'find-slice' : 'refine-plane');
     if (mode === 'find') {
       const { view } = st, [u, v, n] = axesOf(view, 0, 0, 0), r = slicesAlong(n), g = gsGrid(u, v, L.h);
       const list = Array.from({ length: r.n }, (_, i) => { const d = r.lo + (i + 0.5) * r.step; return { view, tilt: 0, yaw: 0, spin: 0, t, d, o: add(V.vc, n, d), U: u, V: v, g }; });
@@ -810,6 +813,7 @@ async function load(src) {
     if (typeof src !== 'string') $('dataset').value = '';
     ds = typeof src === 'string' ? await openPrepared(src, onFrame) : await openNifti(src, onFrame);
     setVolume(ds.meta);
+    if (typeof src !== 'string') hit('open-atlas');
     const sf = ds.meta.surface;
     if (sf && typeof src === 'string') loadSurface(`${src}/${sf.file}`, sf).then(m => {
       sv.set(m); surf = true; surfR = 0;
@@ -1013,6 +1017,7 @@ const endDrag = e => {
   if (drag?.mode === 'addpin' && e?.type === 'pointerup') {
     const [x, y] = local(e), t = toPixel(x, y);
     sl.pins.push({ s: srcOf(t), t });
+    hit('add-keypoint');
     hoverPin = sl.pins.length - 1;
     updateWarp();
   }
