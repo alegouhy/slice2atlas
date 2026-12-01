@@ -14,9 +14,10 @@ Open http://localhost:8765. `serve.py` is a static server with caching disabled 
 
 ## Layout
 
-- **Left panel — slice** (moving image): loading, overlay, placement, automatic alignment, keypoint refinement, annotation file.
+- **Left panel — slice** (moving image): loading, overlay, placement, automatic tools (slice search, alignment), manual refinement, annotation file.
 - **Right panel — atlas** (reference): dataset, time, view, rotation, orientation, intensity. The vertical slider moves through the atlas.
 - **Header toggle** (`Tab`): chooses which side is movable. The movable side's panel is highlighted; the other side's placement controls are locked.
+- **Numbers** next to the sliders (slice, age, tilt, yaw, spin, opacity, tolerance, locality) can be typed: Enter applies, Esc cancels. The age goes to the nearest time point.
 - **Undo / redo** (↶ ↷, `⌘Z` / `⇧⌘Z`): steps through alignment changes — plane, depth, day, slice placement, keypoints, model. View zoom/translation and display settings are not part of the history.
 - **`?`** (or the header button) shows every keyboard and trackpad shortcut; **ⓘ** (or the lab logos) shows acknowledgments and references.
 
@@ -45,14 +46,31 @@ Images listed in `histo/index.json` appear in the slice menu; any JPEG/PNG/WebP 
 
 In slice mode: two-finger scroll or drag translates the slice, ⇧-drag (or the Rotate tool) rotates it around its centre following the cursor, ⌘-drag scales it. Arrows nudge it, `,` `.` rotate by 0.5°, `[` `]` change opacity, `h` hides it.
 
-**Keypoint refinement**: after the automatic alignment, keypoints refine the aligned slice. *Add* (`k`), then click on the slice; drag a keypoint to deform the slice. Remove one with *Remove* (`x`), ⌥-click, or hover + ⌫. The models match keypoints exactly (polyrigid and polyaffine numerically, usually within 0.02 px; extreme displacements or keypoints too close with conflicting handles can leave a visible gap), and a new keypoint is placed on the tissue under the cursor:
+**Manual refinement**: after the automatic alignment, keypoints refine the aligned slice. *Add* (`k`), then click on the slice; drag a keypoint to deform the slice. Remove one with *Remove* (`x`), ⌥-click, or hover + ⌫. The models match keypoints exactly (polyrigid and polyaffine numerically, usually within 0.02 px; extreme displacements or keypoints too close with conflicting handles can leave a visible gap), and a new keypoint is placed on the tissue under the cursor:
 
 - **MLS** (default): moving-least-squares rigid warp (Schaefer et al. 2006), weights 1/dist^(2α). Local and as-rigid-as-possible; *Locality* sets α.
 - **TPS**: thin-plate spline. Smooth and more global; adding a keypoint leaves the existing deformation unchanged.
 - **Polyrigid**: Log-Euclidean polyrigid (Arsigny et al. 2009). Each keypoint carries a rigid transform T<sub>i</sub>: its translation (drag the keypoint) and a rotation (drag its handle). They are fused in the log domain, v(x) = Σ w<sub>i</sub>(x) log(T<sub>i</sub>) x̃ with normalized weights 1/dist^(2α), and the warp is exp(v), the flow of v over unit time (RK4), so it is invertible; the translations are then corrected so the keypoints are matched. *Locality* sets α. Without rotations it is a polytranslation.
 - **Polyaffine**: the same with an affine transform per keypoint. Each keypoint has two handles, the images of the image x (orange) and y (blue) axes: pull one to scale along it (×0.4 to ×3), swing it to rotate that axis (both the same way: rotation, only one: shear). While dragging, the dotted line is the undeformed axis and the label gives its scale and angle. Moves that would flip or flatten the frame are ignored. Until its handles are moved, a keypoint keeps its polyrigid rotation.
 
-## Automatic alignment
+## Automatic tools
+
+### Slice search
+
+Set the age (time point) and the view (axial, coronal or sagittal) first: both are taken as correct. Then:
+
+- **Find slice** goes through every slice of that view at that age, without tilt. On each one, the slice is started from its centroid, at the same area as the brain, with 24 rotations, unmirrored and mirrored; rigid then affine block matching run from the best start of each. The pixel size is not used. The view scrolls through the planes as they are done, with the slice at its alignment on each (some are skipped if the display is slower than the search). At the end the best plane is shown, with its placement and affine alignment.
+- **Refine plane** then adjusts the depth (± 2 mm), tilt and yaw (± 15°) around the current plane, with an affine alignment at each try, at twice the resolution. Steps start at 4 slices and 4° and are halved when nothing improves. It starts from the current alignment, so the slice must already be roughly in place. A message says when it stops at one of these limits.
+
+Both replace the placement and alignment and drop the keypoints (undo brings them back). Stopping a search puts everything back as it was; stopping a refinement keeps the best plane so far.
+
+**Score**: the mean CC² over one fixed set of patches, the same for every plane. The set is chosen once on the slice: every patch, every 2 px, that has contrast in the slice (including across its outline). Each patch is compared with the atlas at its aligned position; it scores 0, and still counts, where the atlas is flat. CC² does not depend on the sign of the contrast, and no mask enters the score (masks are only used to crop the slice and to start the registration). The search uses 5×5 patches and light smoothing of the slice (σ = 0.7 px); the refinement, at twice the resolution, uses 9×9 patches, about the same size in mm, and more smoothing (σ = 1.5 px), because histology is sharper than the atlas. More smoothing in the search makes it pick planes near the edges of the brain. Scores are comparable within one search, not between the search and the refinement.
+
+Small planes near the ends of the brain can still win when enlarged to fit the slice: check the result. The tilt can be weakly constrained: compare the refined plane by eye.
+
+The brain is nearly symmetric, so the image can hardly tell a slice from its mirror image, or a sagittal slice from its counterpart in the other hemisphere. The current flip is kept unless the mirrored slice scores more than 5% better: check it. The search expects a whole section on a uniform background (*Tolerance* sets the tissue mask) and an atlas with background 0.
+
+### Alignment
 
 2D block matching in the stationary velocity field (SVF) framework, after Commowick et al., MICCAI 2012 (block matching with an SVF) and Arsigny et al., MICCAI 2006 (Log-Euclidean framework, exp by scaling and squaring). It runs on the placed slice, before keypoints. The reference is the atlas resliced on the current plane at the atlas voxel size, over the slice footprint; the moving image is the slice (luminance, background keyed as in the overlay, smoothed by σ = 1 px) after placement. The transformation is φ = T ∘ exp(v), T rigid or affine.
 
