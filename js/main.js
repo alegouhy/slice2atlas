@@ -216,6 +216,7 @@ function syncSlice() {
   $('shud').textContent = sl.loaded ? `${sl.name}\n${sl.w}×${sl.h} px · ${+(sl.s * 1000).toPrecision(3)} µm/px` : '';
 }
 // annotation file: atlas plane + slice placement + keypoints (image px and atlas mm)
+const canSave = location.hostname !== 'alegouhy.github.io';  // public site: file names and annotations must not leave the browser
 const annoPath = () => `annotations/${sl.name.replace(/\.[^.]+$/, '')}.json`;
 const r4 = x => Math.round(x * 1e4) / 1e4, rv = a => a.map(r4);
 const atlasName = () => $('dataset').value || V.meta.name;
@@ -258,7 +259,7 @@ function setSaveMsg(t) { $('saveMsg').textContent = t; }
 const sha = async t => crypto.subtle ? [...new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(t)))].map(b => b.toString(16).padStart(2, '0')).join('') : null;
 let saving = false;
 async function autosave() {
-  if (!sl.loaded || !V || drag || anno.pending || anno.conflict || saving || bm.worker || gs.pool) return;
+  if (!canSave || !sl.loaded || !V || drag || anno.pending || anno.conflict || saving || bm.worker || gs.pool) return;
   const j = JSON.stringify(snapshot());
   if (j === anno.saved || (!sl.pins.length && !sl.auto && !anno.exists) || !anno.ok) return;
   saving = true;
@@ -299,6 +300,7 @@ setInterval(autosave, 1000);
 async function loadAnno() {
   anno.exists = false; anno.saved = null; anno.ok = true; anno.base = null; anno.conflict = null;
   $('conflict').hidden = true;
+  if (!canSave) return setSaveMsg('use Export to save');
   try {
     const r = await fetch(annoPath());
     if (r.ok) { const t = await r.text(); restore(JSON.parse(t)); anno.base = t; anno.exists = true; setSaveMsg(`loaded ${annoPath()}`); }
